@@ -318,8 +318,8 @@ function renderScoreInto(container, opts){
     rects.forEach(function(r){
       if(!r.systemStart) return;
       var t=document.createElementNS(NS,"text");
-      t.setAttribute("x",(r.x+2)*scale); t.setAttribute("y",(r.y+10)*scale);
-      t.setAttribute("font-size",String(14*scale)); t.setAttribute("fill","#8a8a8a");
+      t.setAttribute("x",r.x*scale); t.setAttribute("y",(r.y-2)*scale);
+      t.setAttribute("font-size",String(13*scale)); t.setAttribute("fill","#8a8a8a");
       t.setAttribute("font-family","sans-serif");
       t.textContent=String(r.measure+1);
       svg.appendChild(t);
@@ -375,6 +375,15 @@ function zoomRect(r, zoom){
   return {x:r.x*zoom, y:r.y*zoom, w:r.w*zoom, h:r.h*zoom};
 }
 
+/* 音符の濃さで縮小率を決める（濃い曲ほど小さく描いて詰まりを防ぐ） */
+function densityFactor(conv){
+  var staves=conv.staves?conv.staves.length:1;
+  var perMeasure=conv.notes.length/Math.max(1,conv.measures)/staves;
+  if(perMeasure>14) return 0.68;
+  if(perMeasure>9) return 0.8;
+  if(perMeasure>5) return 0.9;
+  return 1;
+}
 function renderScore(){
   var conv=viewConv(), paper=$("paper"), score=$("score");
   var viewport=$("scoreViewport");
@@ -383,7 +392,7 @@ function renderScore(){
   var staffCount=conv.staves?conv.staves.length:1;
   var zoom=state.zoom||1;
   /* 譜面らしい比率にするため、五線全体を縮小して描く（MuseScore風） */
-  var baseScale=Math.min(0.95, Math.max(0.58, width/640));
+  var baseScale=Math.min(0.95, Math.max(0.58, width/640))*densityFactor(conv);
   var effScale=baseScale*zoom;
   updateScoreHead();
   var res=renderScoreInto(score,{width:width/baseScale, startMeasure:0, count:drawn,
