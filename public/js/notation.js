@@ -151,7 +151,7 @@ function renderScoreInto(container, opts){
   var start=opts.startMeasure, count=opts.count;
   var scale=opts.scale||1;
   var labelW=scoreLabelWidth(conv);
-  var layoutW=Math.max(160, opts.width-labelW);
+  var layoutW=Math.max(160, opts.width-labelW-14); /* 右端の小節線が切れないよう余白 */
   var layout=layoutSystems(start, count, layoutW, staffSegs, conv);
   var systems=layout.length;
   var perStaffH=opts.systemH;               // 1段分の高さ
@@ -281,7 +281,8 @@ function renderScoreInto(container, opts){
           stave.addKeySignature(keySpec(conv.dstKey.fifths, conv.dstKey.minor));
           if(mi===0) stave.addTimeSignature(song.timeSig.num+"/"+song.timeSig.den);
         }
-        if(mi===conv.measures-1 && VF.Barline) stave.setEndBarType(VF.Barline.type.END);
+        if(VF.Barline) stave.setEndBarType(mi===conv.measures-1
+          ? VF.Barline.type.END : VF.Barline.type.SINGLE);
         stave.setContext(ctx).draw();
         if(k===0) sysFirstStaves.push(stave);
         if(!topStave) topStave=stave;
