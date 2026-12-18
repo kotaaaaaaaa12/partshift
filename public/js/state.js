@@ -8,6 +8,7 @@ var state = {
   keyOverride:null,         // null=自動 / {fifths,minor}
   octaveShift:0,
   selectedMeasure:0, zoom:1, staffFilter:-1,
+  staffInst:{},            // 段ごとの変換先楽器の上書き {段番号: 楽器id}
   loop:false, metronome:false, timbre:"dst",
   converted:null
 };

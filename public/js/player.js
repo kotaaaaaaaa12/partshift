@@ -80,15 +80,16 @@ function loadPreset(gm){
     })
     .catch(function(){ return null; });
 }
-function playVoice(dest, midi, time, durSec, velocity, family){
+function playVoice(dest, midi, time, durSec, velocity, family, ctx){
+  ctx=ctx||audioCtx;
   var freq=440*Math.pow(2,(midi-69)/12);
   var vel=0.25+0.75*(velocity/127);
-  var gain=audioCtx.createGain();
-  var filter=audioCtx.createBiquadFilter();
+  var gain=ctx.createGain();
+  var filter=ctx.createBiquadFilter();
   filter.type="lowpass";
-  var osc=audioCtx.createOscillator();
-  var osc2=audioCtx.createOscillator();
-  var g2=audioCtx.createGain();
+  var osc=ctx.createOscillator();
+  var osc2=ctx.createOscillator();
+  var g2=ctx.createGain();
   var attack=0.01, release=0.08, peak=0.22*vel, sustainLevel=0.7;
   if(family==="piano"){ osc.type="triangle"; osc2.type="sine"; osc2.frequency.value=freq*2; g2.gain.value=0.35;
     filter.frequency.value=3200; attack=0.004; sustainLevel=0.25; release=0.25; }
@@ -123,47 +124,57 @@ function playClick(dest,time,accent){
   osc.connect(g); g.connect(dest); osc.start(time); osc.stop(time+0.09);
 }
 
-function startPlayback(startMeasure, endMeasure){
-  stopPlayback(true);
-  var token=++playToken;
-  var inst=state.timbre==="dst"?state.converted.dst:state.converted.src;
-  if(!sfCache[inst.gm]) $("nowPlaying").textContent="音色読み込み中…";
-  Promise.all([resumeAudio(), loadPreset(inst.gm)]).then(function(res){
-    if(token!==playToken) return; /* 連打時は最後の再生だけ有効 */
-    $("nowPlaying").textContent="";
-    beginPlayback(startMeasure, endMeasure, res[1]);
-  });
+
+/* 音符ごとの音色楽器（変換先モードは段の楽器、元モードは元の楽器） */
+function playbackInstOf(note){
+  if(state.timbre!=="dst") return state.converted.src;
+  var st=state.converted.staves&&state.converted.staves[note.staffIdx||0];
+  return (st&&st.inst)||state.converted.dst;
 }
-function beginPlayback(startMeasure, endMeasure, preset){
-  var conv=state.converted;
-  var bpmVal=Number($("tempo").value);
-  var rangeStart=startMeasure*conv.beatsPerMeasure;
-  var rangeEnd=endMeasure*conv.beatsPerMeasure;
+function playbackInsts(){
+  var seen={}, list=[];
+  viewConv().staves.forEach(function(st){
+    var inst=state.timbre==="dst"?(st.inst||state.converted.dst)
+                                  :state.converted.src;
+    if(!seen[inst.gm]){ seen[inst.gm]=1; list.push(inst); }
+  });
+  return list;
+}
+/* 再生／WAV共通の音符準備：範囲切り出し＋タイ・スラー用レガート */
+function prepareNotes(rangeStart, rangeEnd){
   var notes=viewConv().notes.filter(function(n){
     return n.endBeat>rangeStart+1e-6 && n.startBeat<rangeEnd-1e-6;
   }).map(function(n){
     var c=Object.assign({},n);
     c.concertMidi=Math.max(0,Math.min(127,n.concertMidi));
     if(c.startBeat<rangeStart) c.startBeat=rangeStart;
+    var inst=playbackInstOf(c);
+    c._gm=inst.gm; c._family=inst.family;
     return c;
   }).sort(function(a,b){return a.startBeat-b.startBeat;});
-  /* タイ／スラーが途切れないよう音を繋ぐ：
-     同音の連続は1音にまとめ、次の音までの小さな隙間は伸ばして埋める */
+  /* 同音・同音色の連続は1音にまとめる（タイを切り直さない） */
   var merged=[];
   notes.forEach(function(n){
-    var last=merged[merged.length-1];
-    if(last && last.concertMidi===n.concertMidi &&
-       n.startBeat-last.endBeat<=0.06){
+    var last=null;
+    for(var i=merged.length-1;i>=0;i--){
+      if(merged[i].staffIdx===n.staffIdx){ last=merged[i]; break; }
+    }
+    if(last && last.concertMidi===n.concertMidi && last._gm===n._gm &&
+       n.startBeat-last.endBeat<=0.06 && n.startBeat>=last.startBeat){
       last.endBeat=Math.max(last.endBeat,n.endBeat);
     }else merged.push(n);
   });
   notes=merged;
-  var onsets=[];
+  /* 次の音までの小さな隙間は伸ばして埋める（段ごとに判定） */
+  var onsetsByStaff={};
   notes.forEach(function(n){
-    if(!onsets.length || n.startBeat>onsets[onsets.length-1]+1e-6)
-      onsets.push(n.startBeat);
+    var k=n.staffIdx||0;
+    var arr=onsetsByStaff[k]||(onsetsByStaff[k]=[]);
+    if(!arr.length || n.startBeat>arr[arr.length-1]+1e-6)
+      arr.push(n.startBeat);
   });
   notes.forEach(function(n){
+    var onsets=onsetsByStaff[n.staffIdx||0]||[];
     for(var i=0;i<onsets.length;i++){
       if(onsets[i]>n.startBeat+1e-6){
         if(onsets[i]-n.endBeat>0 && onsets[i]-n.endBeat<=0.3)
@@ -172,6 +183,49 @@ function beginPlayback(startMeasure, endMeasure, preset){
       }
     }
   });
+  return notes;
+}
+
+/* ---------- 再生小節への自動スクロール ---------- */
+var userScrollAt=0, autoScrollUntil=0;
+window.addEventListener("wheel",function(){ userScrollAt=Date.now(); },
+  {passive:true});
+window.addEventListener("touchmove",function(){ userScrollAt=Date.now(); },
+  {passive:true});
+function scrollToMeasure(m){
+  /* ユーザーが直近に手動スクロールしていたら邪魔しない */
+  if(Date.now()-userScrollAt<4000) return;
+  var el=document.querySelector('.measure-hit[data-measure="'+m+'"]');
+  if(!el || !el.getBoundingClientRect) return;
+  var r=el.getBoundingClientRect();
+  var vh=window.innerHeight||0;
+  if(r.top>=70 && r.bottom<=vh-30) return; /* 見えている */
+  autoScrollUntil=Date.now()+900;
+  try{ el.scrollIntoView({behavior:"smooth", block:"center"}); }
+  catch(e){ el.scrollIntoView(); }
+}
+
+function startPlayback(startMeasure, endMeasure){
+  stopPlayback(true);
+  var token=++playToken;
+  var insts=playbackInsts();
+  if(insts.some(function(i){return !sfCache[i.gm];}))
+    $("nowPlaying").textContent="音色読み込み中…";
+  var loads=insts.map(function(i){ return loadPreset(i.gm); });
+  Promise.all([resumeAudio()].concat(loads)).then(function(res){
+    if(token!==playToken) return; /* 連打時は最後の再生だけ有効 */
+    $("nowPlaying").textContent="";
+    var presetMap={};
+    insts.forEach(function(inst,i){ presetMap[inst.gm]=res[i+1]; });
+    beginPlayback(startMeasure, endMeasure, presetMap);
+  });
+}
+function beginPlayback(startMeasure, endMeasure, presetMap){
+  var conv=state.converted;
+  var bpmVal=Number($("tempo").value);
+  var rangeStart=startMeasure*conv.beatsPerMeasure;
+  var rangeEnd=endMeasure*conv.beatsPerMeasure;
+  var notes=prepareNotes(rangeStart, rangeEnd);
   var master=audioCtx.createGain(); master.gain.value=0.9;
   var comp=audioCtx.createDynamicsCompressor();
   master.connect(comp); comp.connect(audioCtx.destination);
@@ -182,8 +236,7 @@ function beginPlayback(startMeasure, endMeasure, preset){
     anchorTime:audioCtx.currentTime+0.08, anchorBeat:rangeStart,
     secPerBeat:60/bpmVal, loop:state.loop,
     nextClickBeat:Math.ceil(rangeStart-1e-6),
-    family:(state.timbre==="dst"?conv.dst:conv.src).family,
-    preset:preset||null, envelopes:[],
+    presetMap:presetMap||{}, envelopes:[],
     timer:null
   };
   $("stopBtn").disabled=false;
@@ -206,16 +259,17 @@ function schedulerTick(){
       var dur=Math.min(n.endBeat,ps.rangeEnd)-n.startBeat;
       var durSec=Math.max(dur*ps.secPerBeat,0.07);
       var when=Math.max(t,audioCtx.currentTime);
-      if(ps.preset && sfPlayer){
+      var preset=ps.presetMap[n._gm];
+      if(preset && sfPlayer){
         try{
-          var env=sfPlayer.queueWaveTable(audioCtx,ps.master,ps.preset,when,
+          var env=sfPlayer.queueWaveTable(audioCtx,ps.master,preset,when,
             n.concertMidi,durSec+0.04,0.25+0.75*(n.velocity/127));
           if(env) ps.envelopes.push(env);
         }catch(e){
-          playVoice(ps.master,n.concertMidi,when,durSec,n.velocity,ps.family);
+          playVoice(ps.master,n.concertMidi,when,durSec,n.velocity,n._family);
         }
       }else{
-        playVoice(ps.master,n.concertMidi,when,durSec,n.velocity,ps.family);
+        playVoice(ps.master,n.concertMidi,when,durSec,n.velocity,n._family);
       }
       ps.idx++; progressed=true;
     }
@@ -246,6 +300,7 @@ function schedulerTick(){
   if(m!==state.playingMeasure){
     state.playingMeasure=m;
     updateMeasureHighlights();
+    scrollToMeasure(m);
     $("nowPlaying").textContent=(m+1)+" / "+state.converted.measures+"小節"+(ps.loop?" ・ ループ":"");
   }
 }

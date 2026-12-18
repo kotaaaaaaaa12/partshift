@@ -125,6 +125,12 @@ function parseMidi(buf, fileName){
 function guessInstrument(label, programs, notes){
   var s=(label||"").toLowerCase();
   var rules=[
+    [/bass clarinet|バスクラリネット|バスクラ/, "clarinet-bass"],
+    [/english horn|cor anglais|イングリッシュホルン|コールアングレ/, "english-horn"],
+    [/alto flute|アルトフルート/, "flute-alto"],
+    [/piccolo|ピッコロ/, "piccolo"],
+    [/bass trombone|バストロンボーン|バストロ/, "trombone-bass"],
+    [/contrabass|double bass|コントラバス|ウッドベース/, "contrabass"],
     [/baritone|バリトン/, "sax-baritone"],
     [/tenor.*sax|テナーサックス|テナー・サックス/, "sax-tenor"],
     [/alto.*sax|アルトサックス|アルト・サックス/, "sax-alto"],
@@ -140,7 +146,7 @@ function guessInstrument(label, programs, notes){
     [/trombone|トロンボーン/, "trombone"],
     [/bassoon|fagott|ファゴット/, "bassoon"],
     [/oboe|オーボエ/, "oboe"],
-    [/flute|piccolo|フルート|ピッコロ/, "flute"],
+    [/flute|フルート/, "flute"],
     [/viola|ヴィオラ|ビオラ/, "viola"],
     [/cello|violoncello|チェロ/, "cello"],
     [/violin|ヴァイオリン|バイオリン/, "violin"],
@@ -157,9 +163,9 @@ function guessInstrument(label, programs, notes){
   if(prog<=7) return "piano";
   if(prog>=24 && prog<=31) return "guitar";
   if(prog>=32 && prog<=39) return "bass";
-  var map={40:"violin",41:"viola",42:"cello",43:"bass",44:"strings",45:"violin",46:"violin",
+  var map={40:"violin",41:"viola",42:"cello",43:"contrabass",44:"strings",45:"violin",46:"violin",
     56:"trumpet-bb",57:"trombone",58:"tuba",59:"trumpet-bb",60:"horn-f",61:"trumpet-bb",
-    64:"sax-soprano",65:"sax-alto",66:"sax-tenor",67:"sax-baritone",
+    64:"sax-soprano",65:"sax-alto",66:"sax-tenor",67:"sax-baritone",69:"english-horn",72:"piccolo",
     68:"oboe",69:"oboe",70:"bassoon",71:"clarinet-bb",72:"flute",73:"flute",74:"flute",75:"flute",76:"flute",77:"flute",78:"flute",79:"flute"};
   return map[prog] || "piano";
 }
@@ -208,15 +214,18 @@ function buildMidi(conv, mode){ // mode: "written" | "concert"
   staves.forEach(function(st,si){
     var ch=si<9?si:si+1;
     if(ch>15) ch=15;
+    var stInst=st.inst||conv.dst;
     var nameText;
     if(staves.length===1)
-      nameText=conv.dst.en+(mode==="written"?" (written pitch)":" (concert pitch)");
+      nameText=stInst.en+(mode==="written"?" (written pitch)":" (concert pitch)");
     else
-      nameText=st.label||(conv.dst.name+" "+(si+1));
+      nameText=st.label||(stInst.name+" "+(si+1));
     var nameBytes=nameBytesOf(nameText);
+    var stKey=(mode==="written"&&st.dstKey)?st.dstKey:key;
     var events=[
       {tick:0,order:0,bytes:[0xff,0x03].concat(vlqBytes(nameBytes.length),nameBytes)},
-      {tick:0,order:1,bytes:[0xc0|ch,conv.dst.gm]}
+      {tick:0,order:1,bytes:[0xc0|ch,stInst.gm]},
+      {tick:0,order:2,bytes:[0xff,0x59,0x02,stKey.fifths&0xff,stKey.minor?1:0]}
     ];
     st.notes.forEach(function(n){
       var pitch=(mode==="written")?n.writtenMidi:n.concertMidi;

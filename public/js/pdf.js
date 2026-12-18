@@ -87,10 +87,15 @@ function downloadPdf(){
   var pages=pageRanges.length;
   var dstK=keyName(conv.dstKey.fifths,conv.dstKey.minor);
   var title=state.song.name.replace(/\.(mid|midi)$/i,"");
-  var sub=(partLabel(state.converted)||conv.dst.name)+" ・ "+dstK.jp
-    +(conv.dstKey.fifths? "（"+dstK.sig+"）":"")
-    +" ・ "+state.song.timeSig.num+"/"+state.song.timeSig.den
-    +" ・ BPM "+state.song.bpm;
+  var mixed=!partLabel(state.converted) && hasMixedInst(conv);
+  var sub=mixed
+    ? conv.staves.map(function(st){return st.label;}).join(" ・ ")
+      +" ・ "+state.song.timeSig.num+"/"+state.song.timeSig.den
+      +" ・ BPM "+state.song.bpm
+    : (partLabel(state.converted)||conv.dst.name)+" ・ "+dstK.jp
+      +(conv.dstKey.fifths? "（"+dstK.sig+"）":"")
+      +" ・ "+state.song.timeSig.num+"/"+state.song.timeSig.den
+      +" ・ BPM "+state.song.bpm;
   var off=document.createElement("div");
   off.style.cssText="position:absolute;left:-99999px;top:0;width:"+contentW+"px;background:#fff";
   document.body.appendChild(off);
@@ -135,7 +140,7 @@ function downloadPdf(){
     var base=title.replace(/[\\/:*?"<>|]/g,"_");
     var a=document.createElement("a");
     a.href=URL.createObjectURL(blob);
-    a.download=base+"_"+conv.dst.id+".pdf";
+    a.download=base+"_"+conv.dst.id+(state.staffFilter>=0?"_part"+(state.staffFilter+1):"")+".pdf";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
   }).catch(function(){

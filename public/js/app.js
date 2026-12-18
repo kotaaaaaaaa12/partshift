@@ -52,6 +52,7 @@ function loadSong(song){
   state.song=song;
   state.keyOverride=null; $("keySel").value="auto";
   state.octaveShift=0; state.selectedMeasure=0; state.staffFilter=-1;
+  state.staffInst={};
   var idx=song.tracks.findIndex(function(t){return !t.isDrum && t.notes.length>0;});
   if(idx<0) idx=0;
   /* 初期選択：最初のトラックと同じ推測楽器のトラックをまとめて含める
@@ -104,6 +105,7 @@ function renderTracks(){
       var first=state.song.tracks[state.includedTracks[0]];
       if(first) state.srcId=first.guessedId;
       state.octaveShift=0; state.selectedMeasure=0; state.staffFilter=-1;
+      state.staffInst={};
       renderAll();
     });
     list.appendChild(b);
@@ -131,7 +133,10 @@ function renderAll(){
   /* 音域警告 */
   var warn=$("rangeWarn");
   if(conv.outCount>0){
-    var lowCount=conv.notes.filter(function(n){return n.writtenMidi<conv.dst.low;}).length;
+    var lowCount=conv.notes.filter(function(n){
+      var st=conv.staves[n.staffIdx||0];
+      return n.writtenMidi<((st&&st.inst)||conv.dst).low;
+    }).length;
     var dir=lowCount>=conv.outCount-lowCount?1:-1;
     warn.innerHTML="<span><b>音域外 "+conv.outCount+"音</b></span>"
       +'<button class="btn" type="button" id="octWhole" title="全部の音をオクターブ移動します">全体を'
@@ -145,7 +150,9 @@ function renderAll(){
   }
   $("hintRange").innerHTML=conv.outCount>0?' ・ <span class="red">赤</span>=音域外':"";
   renderStaffSel(conv);
-  preloadPreset(conv.dst.gm);
+  conv.staves.forEach(function(st){
+    preloadPreset((st.inst||conv.dst).gm);
+  });
   renderScore();
 }
 
@@ -193,8 +200,8 @@ function init(){
     }).catch(function(){ showError("読み込みに失敗しました"); });
   }
 
-  $("srcSel").addEventListener("change",function(){ state.srcId=this.value; stopPlayback(); renderAll(); });
-  $("dstSel").addEventListener("change",function(){ state.dstId=this.value; stopPlayback(); renderAll(); });
+  $("srcSel").addEventListener("change",function(){ state.srcId=this.value; state.staffInst={}; stopPlayback(); renderAll(); });
+  $("dstSel").addEventListener("change",function(){ state.dstId=this.value; state.staffInst={}; stopPlayback(); renderAll(); });
   $("modeConcert").addEventListener("click",function(){ setMode("concert"); });
   $("modeWritten").addEventListener("click",function(){ setMode("written"); });
   function setMode(m){
@@ -235,11 +242,19 @@ function init(){
     $("timbreDst").classList.toggle("on",t==="dst");
     $("timbreSrc").classList.toggle("on",t==="src");
     if(playState){
-      var inst=t==="dst"?state.converted.dst:state.converted.src;
-      playState.family=inst.family;
-      loadPreset(inst.gm).then(function(preset){
-        if(playState) playState.preset=preset;
-      });
+      var insts=playbackInsts();
+      Promise.all(insts.map(function(i){ return loadPreset(i.gm); }))
+        .then(function(presets){
+          if(!playState) return;
+          playState.presetMap={};
+          insts.forEach(function(inst,i){
+            playState.presetMap[inst.gm]=presets[i];
+          });
+          playState.notes.forEach(function(n){
+            var inst=playbackInstOf(n);
+            n._gm=inst.gm; n._family=inst.family;
+          });
+        });
     }
   }
   $("tempo").addEventListener("input",function(){
@@ -293,6 +308,8 @@ function init(){
   $("dlWritten").addEventListener("click",function(){ downloadMidi("written"); });
   $("dlConcert").addEventListener("click",function(){ downloadMidi("concert"); });
   $("dlPdf").addEventListener("click",downloadPdf);
+  $("dlMusicXml").addEventListener("click",downloadMusicXml);
+  $("dlWav").addEventListener("click",downloadWav);
 
   var resizeTimer=null, lastW=0;
   window.addEventListener("resize",function(){
@@ -333,4 +350,26 @@ function renderStaffSel(conv){
     });
     box.appendChild(b);
   });
+  /* 選択中パートの楽器セレクト（大譜表では出さない） */
+  if(state.staffFilter>=0 && !conv.grand && staves[state.staffFilter]){
+    var wrap=document.createElement("label");
+    wrap.className="staff-inst";
+    wrap.textContent="楽器";
+    var sel=document.createElement("select");
+    sel.title="このパートの変換先楽器";
+    sel.setAttribute("aria-label","このパートの変換先楽器");
+    fillInstrumentSelect(sel);
+    Array.prototype.forEach.call(sel.querySelectorAll("option"),
+      function(o){
+        if(INST[o.value] && INST[o.value].grand) o.remove();
+      });
+    var cur=staves[state.staffFilter].inst||conv.dst;
+    sel.value=cur.id;
+    sel.addEventListener("change",function(){
+      state.staffInst[state.staffFilter]=sel.value;
+      stopPlayback(); renderAll();
+    });
+    wrap.appendChild(sel);
+    box.appendChild(wrap);
+  }
 }

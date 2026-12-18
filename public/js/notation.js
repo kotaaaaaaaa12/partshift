@@ -93,8 +93,10 @@ function scoreLabelWidth(conv){
 function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
   if(!Array.isArray(staffSegs[0]&&staffSegs[0][0])) staffSegs=[staffSegs];
   var content=84;
-  var kacc=keyAccidentals(conv.dstKey.fifths);
-  staffSegs.forEach(function(segs){
+  staffSegs.forEach(function(segs,si){
+    var stKey=(conv.staves&&conv.staves[si]&&conv.staves[si].dstKey)
+      ||conv.dstKey;
+    var kacc=keyAccidentals(stKey.fifths);
     var offs={}, notes=0, accs=0;
     (segs[mi]||[]).forEach(function(sg){
       offs[sg.offset]=1; notes++;
@@ -108,6 +110,9 @@ function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
   if(isSystemStart){
     header=36; /* 音部記号 */
     var f=Math.abs(conv.dstKey.fifths);
+    if(conv.staves) conv.staves.forEach(function(st){
+      if(st.dstKey) f=Math.max(f,Math.abs(st.dstKey.fifths));
+    });
     if(f) header+=8+f*11; /* 調号 */
     if(mi===0) header+=32; /* 拍子 */
   }
@@ -163,12 +168,13 @@ function renderScoreInto(container, opts){
   var ctx=renderer.getContext();
   if(scale!==1 && ctx.scale) ctx.scale(scale,scale);
   var rects=[], ties=[], prevPieceById={}, currentSystem=0;
-  var kacc=keyAccidentals(conv.dstKey.fifths);
   var firstSystemStaves=[];
 
   /* 1段・1小節分の音符と休符を描く */
   function drawMeasureNotes(stave, clef, segsMi, staffIdx){
     var restKey=clef==="bass"?"d/3":clef==="alto"?"c/4":"b/4";
+    var stKey=(staves[staffIdx]&&staves[staffIdx].dstKey)||conv.dstKey;
+    var kacc=keyAccidentals(stKey.fifths);
 
       /* --- この小節の音符・休符 --- */
       var groups={}, order=[];
@@ -290,7 +296,8 @@ function renderScoreInto(container, opts){
         var stave=new VF.Stave(x, staveY, measureW);
         if(mi===sysFirst){
           stave.addClef(staves[staffIdx].clef);
-          stave.addKeySignature(keySpec(conv.dstKey.fifths, conv.dstKey.minor));
+          var sk=staves[staffIdx].dstKey||conv.dstKey;
+          stave.addKeySignature(keySpec(sk.fifths, sk.minor));
           if(mi===0) stave.addTimeSignature(song.timeSig.num+"/"+song.timeSig.den);
         }
         if(VF.Barline) stave.setEndBarType(mi===conv.measures-1
@@ -385,7 +392,13 @@ function updateScoreHead(){
   if(!conv) return;
   var t=$("scoreTitle"), sub=$("scoreSub");
   if(t) t.textContent=scoreTitleText(state.song);
-  if(sub) sub.textContent=(pl?pl+" ・ ":"")+scoreSubtitleText(conv);
+  if(sub){
+    if(!pl && hasMixedInst(conv)){
+      sub.textContent=conv.staves.map(function(st){return st.label;}).join(" ・ ");
+    }else{
+      sub.textContent=(pl?pl+" ・ ":"")+scoreSubtitleText(viewConv());
+    }
+  }
 }
 /* ズーム時の小節クリック領域（SVGの実寸に合わせる） */
 function zoomRect(r, zoom){
