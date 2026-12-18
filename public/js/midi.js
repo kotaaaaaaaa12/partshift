@@ -165,35 +165,6 @@ function guessInstrument(label, programs, notes){
 }
 
 /* ============================================================
-   サンプル曲
-   ============================================================ */
-function makeSample(kind){
-  var seq, name;
-  if(kind==="scale"){
-    // ハ長調スケール 上行→下行（各四分音符、最後は二分音符）
-    seq=[[60,1],[62,1],[64,1],[65,1],[67,1],[69,1],[71,1],[72,1],
-         [71,1],[69,1],[67,1],[65,1],[64,1],[62,1],[60,2]];
-    name="サンプル：ハ長調スケール";
-  }else{
-    var C=60,D=62,E=64,F=65,G=67,A=69;
-    seq=[[C,1],[C,1],[G,1],[G,1],[A,1],[A,1],[G,2],[F,1],[F,1],[E,1],[E,1],[D,1],[D,1],[C,2],
-         [G,1],[G,1],[F,1],[F,1],[E,1],[E,1],[D,2],[G,1],[G,1],[F,1],[F,1],[E,1],[E,1],[D,2],
-         [C,1],[C,1],[G,1],[G,1],[A,1],[A,1],[G,2],[F,1],[F,1],[E,1],[E,1],[D,1],[D,1],[C,2]];
-    name="サンプル：きらきら星";
-  }
-  var beat=0, notes=seq.map(function(s){
-    var n={midi:s[0], startBeat:beat, endBeat:beat+s[1], velocity:96, channel:0};
-    beat+=s[1]; return n;
-  });
-  return {
-    name:name, format:1, bpm:100, timeSig:{num:4,den:4},
-    key:{fifths:0, minor:false},
-    tracks:[{name:"ピアノ", instName:"Piano", channels:[0], programs:{0:0},
-             notes:notes, drumCount:0, isDrum:false, guessedId:"piano"}]
-  };
-}
-
-/* ============================================================
    MIDI書き出し
    ============================================================ */
 function vlqBytes(v){

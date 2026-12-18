@@ -31,7 +31,7 @@ public/
     instruments.js    楽器データ
     theory.js         音楽理論（調・音名表記など）
     state.js          アプリの状態
-    midi.js           MIDIの読み込み・書き出し・サンプル曲
+    midi.js           MIDIの読み込み・書き出し
     conversion.js     移調の変換ロジック
     notation.js       楽譜描画
     player.js         再生（Web Audio）

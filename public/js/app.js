@@ -48,6 +48,7 @@ function showError(msg){
 
 function loadSong(song){
   stopPlayback();
+  document.body.classList.remove("no-song");
   state.song=song;
   state.keyOverride=null; $("keySel").value="auto";
   state.octaveShift=0; state.selectedMeasure=0;
@@ -155,6 +156,7 @@ function init(){
 
   var fileInput=$("fileInput");
   $("pickBtn").addEventListener("click",function(){ fileInput.click(); });
+  $("emptyState").addEventListener("click",function(){ fileInput.click(); });
   fileInput.addEventListener("change",function(){
     if(fileInput.files.length) readFile(fileInput.files[0]);
     fileInput.value="";
@@ -188,8 +190,6 @@ function init(){
       }
     }).catch(function(){ showError("読み込みに失敗しました"); });
   }
-  $("sampleScale").addEventListener("click",function(){ showError(""); loadSong(makeSample("scale")); });
-  $("sampleTwinkle").addEventListener("click",function(){ showError(""); loadSong(makeSample("twinkle")); });
 
   $("srcSel").addEventListener("change",function(){ state.srcId=this.value; stopPlayback(); renderAll(); });
   $("dstSel").addEventListener("change",function(){ state.dstId=this.value; stopPlayback(); renderAll(); });
@@ -295,7 +295,6 @@ function init(){
     },180);
   });
 
-  loadSong(makeSample("scale"));
   lastW=$("paper").clientWidth;
 }
 document.addEventListener("DOMContentLoaded",init);
