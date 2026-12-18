@@ -98,7 +98,7 @@ function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
     (segs[mi]||[]).forEach(function(sg){ offs[sg.offset]=1; notes++; });
     var onsets=Math.max(1, Object.keys(offs).length);
     content=Math.max(content,
-      Math.min(340, 24+onsets*24+Math.max(0,notes-onsets)*5));
+      Math.min(460, 24+onsets*30+Math.max(0,notes-onsets)*6));
   });
   var header=0;
   if(isSystemStart){
@@ -379,9 +379,9 @@ function zoomRect(r, zoom){
 function densityFactor(conv){
   var staves=conv.staves?conv.staves.length:1;
   var perMeasure=conv.notes.length/Math.max(1,conv.measures)/staves;
-  if(perMeasure>14) return 0.68;
-  if(perMeasure>9) return 0.8;
-  if(perMeasure>5) return 0.9;
+  if(perMeasure>14) return 0.52;
+  if(perMeasure>9) return 0.66;
+  if(perMeasure>5) return 0.82;
   return 1;
 }
 function renderScore(){

@@ -61,6 +61,15 @@ function loadPreset(gm){
       if(!sfPlayer) sfPlayer=new WebAudioFontPlayer();
       var preset=window[varName];
       if(!preset) throw new Error("preset not found");
+      /* サンプル音域外（フラジオ等）も端のゾーンを伸ばしてピッチシフトで鳴らす */
+      if(preset.zones && preset.zones.length){
+        var maxHigh=Math.max.apply(null,preset.zones.map(function(z){return z.keyRangeHigh;}));
+        var minLow=Math.min.apply(null,preset.zones.map(function(z){return z.keyRangeLow;}));
+        preset.zones.forEach(function(z){
+          if(z.keyRangeHigh===maxHigh) z.keyRangeHigh=127;
+          if(z.keyRangeLow===minLow) z.keyRangeLow=0;
+        });
+      }
       sfPlayer.loader.decodeAfterLoading(audioCtx, varName);
       return new Promise(function(resolve){
         var done=false;
