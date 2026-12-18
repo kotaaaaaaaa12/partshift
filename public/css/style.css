@@ -131,8 +131,8 @@
   .score-tools .btn.icon:hover{color:#171717;border-color:var(--line)}
   .score-tools .zoom-val{font-size:12px;font-weight:600;color:#737373;min-width:3.4em;
     text-align:center;font-variant-numeric:tabular-nums}
-  .score-head{text-align:center;margin:6px 0 18px}
-  .score-title{font-size:26px;font-weight:700;letter-spacing:.02em;color:#171717;
+  .score-head{text-align:center;margin:2px 0 10px}
+  .score-title{font-size:clamp(18px,4.5vw,24px);font-weight:700;letter-spacing:.02em;color:#171717;
     margin:0;line-height:1.3;overflow-wrap:anywhere}
   @media (max-width:560px){.score-title{font-size:21px}}
   .score-sub{font-size:13px;color:#666;margin:6px 0 0}

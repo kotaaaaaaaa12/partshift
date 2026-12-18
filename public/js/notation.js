@@ -92,20 +92,20 @@ function scoreLabelWidth(conv){
    staffSegs は段ごとのセグメント配列（単段の segs も可） */
 function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
   if(!Array.isArray(staffSegs[0]&&staffSegs[0][0])) staffSegs=[staffSegs];
-  var content=64;
+  var content=84;
   staffSegs.forEach(function(segs){
     var offs={}, notes=0;
     (segs[mi]||[]).forEach(function(sg){ offs[sg.offset]=1; notes++; });
     var onsets=Math.max(1, Object.keys(offs).length);
     content=Math.max(content,
-      Math.min(260, 20+onsets*18+Math.max(0,notes-onsets)*4));
+      Math.min(340, 24+onsets*24+Math.max(0,notes-onsets)*5));
   });
   var header=0;
   if(isSystemStart){
-    header=30; /* 音部記号 */
+    header=36; /* 音部記号 */
     var f=Math.abs(conv.dstKey.fifths);
-    if(f) header+=6+f*9; /* 調号 */
-    if(mi===0) header+=26; /* 拍子 */
+    if(f) header+=8+f*11; /* 調号 */
+    if(mi===0) header+=32; /* 拍子 */
   }
   return header+content;
 }
@@ -129,9 +129,8 @@ function layoutSystems(start, count, width, segs, conv){
   if(cur.length) systems.push(cur);
   systems.forEach(function(sys, si){
     var sum=sys.reduce(function(a,m){return a+m.w;},0);
-    var factor=width/sum;
-    if(si===systems.length-1 && systems.length>1) factor=Math.min(factor,1.15);
-    var x=0;
+    var factor=Math.min(width/sum, si===systems.length-1&&systems.length>1?1.15:1.3);
+    var x=Math.max(0,(width-sum*factor)/2);
     sys.forEach(function(m){ m.w*=factor; m.x=x; x+=m.w; });
   });
   return systems;
@@ -322,7 +321,7 @@ function renderScoreInto(container, opts){
       if(!r.systemStart) return;
       var t=document.createElementNS(NS,"text");
       t.setAttribute("x",(r.x+2)*scale); t.setAttribute("y",(r.y+10)*scale);
-      t.setAttribute("font-size",String(11*scale)); t.setAttribute("fill","#8a8a8a");
+      t.setAttribute("font-size",String(14*scale)); t.setAttribute("fill","#8a8a8a");
       t.setAttribute("font-family","sans-serif");
       t.textContent=String(r.measure+1);
       svg.appendChild(t);
@@ -342,7 +341,7 @@ function renderScoreInto(container, opts){
         var lt=document.createElementNS(NS,"text");
         lt.setAttribute("x",(labelW-14)*scale);
         lt.setAttribute("y",(firstSystemStaves[staffIdx].getTopLineTopY()+30)*scale);
-        lt.setAttribute("font-size",String(11*scale));
+        lt.setAttribute("font-size",String(14*scale));
         lt.setAttribute("fill","#404040");
         lt.setAttribute("font-family","sans-serif");
         lt.setAttribute("text-anchor","end");
@@ -384,15 +383,18 @@ function renderScore(){
   var drawn=Math.min(conv.measures, MAX_MEASURES_DRAWN);
   var staffCount=conv.staves?conv.staves.length:1;
   var zoom=state.zoom||1;
+  /* 譜面らしい比率にするため、五線全体を縮小して描く（MuseScore風） */
+  var baseScale=Math.min(0.95, Math.max(0.58, width/640));
+  var effScale=baseScale*zoom;
   updateScoreHead();
-  var res=renderScoreInto(score,{width:width, startMeasure:0, count:drawn,
-                                 systemH:staffCount>1?128:150, scale:zoom});
+  var res=renderScoreInto(score,{width:width/baseScale, startMeasure:0, count:drawn,
+                                 systemH:staffCount>1?128:150, scale:effScale});
   measureRects=res.rects;
   score.style.width=(width*zoom)+"px";
-  score.style.height=(res.height*zoom)+"px";
+  score.style.height=(res.height*effScale)+"px";
   /* 小節クリック領域 */
   res.rects.forEach(function(r){
-    var z=zoomRect(r, zoom);
+    var z=zoomRect(r, effScale);
     var b=document.createElement("button");
     b.type="button"; b.className="measure-hit";
     b.setAttribute("data-measure",r.measure);
