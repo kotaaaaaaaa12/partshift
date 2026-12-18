@@ -18,4 +18,21 @@ npx wrangler dev      # ローカル確認
 npx wrangler deploy   # デプロイ
 ```
 
-サイト本体は `public/index.html` の単一ファイルです。
+ビルド不要で、`public/` 以下をそのまま配信します。
+
+```
+public/
+  index.html          マークアップ
+  css/style.css       スタイル
+  js/
+    vendor/vexflow.js VexFlow（楽譜描画ライブラリ）
+    instruments.js    楽器データ
+    theory.js         音楽理論（調・音名表記など）
+    state.js          アプリの状態
+    midi.js           MIDIの読み込み・書き出し・サンプル曲
+    conversion.js     移調の変換ロジック
+    notation.js       楽譜描画
+    player.js         再生（Web Audio）
+    pdf.js            PDF書き出し
+    app.js            UIの配線・初期化
+```
