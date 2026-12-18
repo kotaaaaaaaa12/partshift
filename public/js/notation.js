@@ -93,12 +93,16 @@ function scoreLabelWidth(conv){
 function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
   if(!Array.isArray(staffSegs[0]&&staffSegs[0][0])) staffSegs=[staffSegs];
   var content=84;
+  var kacc=keyAccidentals(conv.dstKey.fifths);
   staffSegs.forEach(function(segs){
-    var offs={}, notes=0;
-    (segs[mi]||[]).forEach(function(sg){ offs[sg.offset]=1; notes++; });
+    var offs={}, notes=0, accs=0;
+    (segs[mi]||[]).forEach(function(sg){
+      offs[sg.offset]=1; notes++;
+      if(sg.note.acc!==kacc[sg.note.letter]) accs++;
+    });
     var onsets=Math.max(1, Object.keys(offs).length);
     content=Math.max(content,
-      Math.min(460, 24+onsets*30+Math.max(0,notes-onsets)*6));
+      Math.min(560, 24+onsets*30+Math.max(0,notes-onsets)*6+accs*18));
   });
   var header=0;
   if(isSystemStart){
@@ -175,7 +179,8 @@ function renderScoreInto(container, opts){
         groups[k].end=Math.max(groups[k].end, sg.end);
       });
       order.sort(function(a,b){return a.offset-b.offset;});
-      var seenAcc={}, items=[], beamables=[], cursor=0;
+      var seenAcc={}, items=[], beamGroups=[], beamCur=[], cursor=0;
+      function flushBeam(){ if(beamCur.length) beamGroups.push(beamCur); beamCur=[]; }
 
       function addRests(from,to){
         if(to-from<0.001) return;
@@ -183,6 +188,7 @@ function renderScoreInto(container, opts){
           var wr=new VF.StaveNote({clef:clef, keys:[restKey], duration:"wr"});
           items.push(wr); return;
         }
+        flushBeam();
         decomposeDur(to-from, from, bpm, beatUnit).forEach(function(p){
           var r=new VF.StaveNote({clef:clef, keys:[restKey], duration:p.code+"r"});
           if(p.dots && VF.Dot) VF.Dot.buildAndAttach([r],{all:true});
@@ -246,7 +252,8 @@ function renderScoreInto(container, opts){
             prevPieceById[staffIdx+":"+sg.note._id]={note:note, index:ki, sys:currentSystem};
           });
           items.push(note);
-          if(p.code==="8"||p.code==="16") beamables.push(note);
+          if(p.code==="8"||p.code==="16") beamCur.push(note);
+          else flushBeam();
           prevNote=note; prevSorted=sorted;
         });
         cursor=Math.max(cursor, g.offset+dur);
@@ -262,7 +269,10 @@ function renderScoreInto(container, opts){
       try{
         var groupFrac=(song.timeSig.den===8 && song.timeSig.num%3===0 && song.timeSig.num>3)
           ? new VF.Fraction(3,8) : new VF.Fraction(1,song.timeSig.den);
-        beams=VF.Beam.generateBeams(beamables,{groups:[groupFrac]})||[];
+        flushBeam();
+        beamGroups.forEach(function(bg){
+          beams=beams.concat(VF.Beam.generateBeams(bg,{groups:[groupFrac]})||[]);
+        });
       }catch(e){ beams=[]; }
       voice.draw(ctx, stave);
       beams.forEach(function(b){ b.setContext(ctx).draw(); });
