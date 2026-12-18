@@ -82,10 +82,10 @@ function scoreLabelWidth(conv){
     if(!st.label) return;
     var w=0;
     for(var i=0;i<st.label.length;i++)
-      w+=st.label.charCodeAt(i)>0x2000?11:6.5;
+      w+=st.label.charCodeAt(i)>0x2000?14:8;
     maxW=Math.max(maxW,w);
   });
-  return maxW?Math.min(108, Math.ceil(maxW)+16):0;
+  return maxW?Math.min(160, Math.ceil(maxW)+18):0;
 }
 
 /* 小節の理想幅：全段で最も音符が多い段に合わせる＋段頭の音部記号・調号・拍子の分
@@ -161,7 +161,7 @@ function renderScoreInto(container, opts){
   renderer.resize(opts.width*scale, height*scale);
   var ctx=renderer.getContext();
   if(scale!==1 && ctx.scale) ctx.scale(scale,scale);
-  var rects=[], ties=[], prevPieceById={};
+  var rects=[], ties=[], prevPieceById={}, currentSystem=0;
   var kacc=keyAccidentals(conv.dstKey.fifths);
   var firstSystemStaves=[];
 
@@ -234,13 +234,14 @@ function renderScoreInto(container, opts){
             sorted.forEach(function(sg,ki){
               if(sg.tieFromPrev && prevPieceById[staffIdx+":"+sg.note._id]){
                 var prev=prevPieceById[staffIdx+":"+sg.note._id];
+                if(prev.sys!==currentSystem) return; /* 段をまたぐタイは描かない */
                 ties.push(new VF.StaveTie({first_note:prev.note, last_note:note,
                   first_indexes:[prev.index], last_indexes:[ki]}));
               }
             });
           }
           sorted.forEach(function(sg,ki){
-            prevPieceById[staffIdx+":"+sg.note._id]={note:note, index:ki};
+            prevPieceById[staffIdx+":"+sg.note._id]={note:note, index:ki, sys:currentSystem};
           });
           items.push(note);
           if(p.code==="8"||p.code==="16") beamables.push(note);
@@ -266,6 +267,7 @@ function renderScoreInto(container, opts){
   }
 
   for(var s=0;s<systems;s++){
+    currentSystem=s;
     var sys=layout[s], sysFirst=sys[0].measure;
     var sysFirstStaves=[];
     for(var k=0;k<sys.length;k++){
@@ -333,7 +335,7 @@ function renderScoreInto(container, opts){
         var label=st.label;
         function estW(str){
           var w=0;
-          for(var i=0;i<str.length;i++) w+=str.charCodeAt(i)>0x2000?11:6.5;
+          for(var i=0;i<str.length;i++) w+=str.charCodeAt(i)>0x2000?14:8;
           return w;
         }
         while(label.length>2 && estW(label)>labelW-18)
@@ -388,7 +390,7 @@ function renderScore(){
   var effScale=baseScale*zoom;
   updateScoreHead();
   var res=renderScoreInto(score,{width:width/baseScale, startMeasure:0, count:drawn,
-                                 systemH:staffCount>1?128:150, scale:effScale});
+                                 systemH:staffCount>1?148:150, scale:effScale});
   measureRects=res.rects;
   score.style.width=(width*zoom)+"px";
   score.style.height=(res.height*effScale)+"px";

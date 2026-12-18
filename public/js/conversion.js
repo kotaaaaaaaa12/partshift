@@ -59,6 +59,11 @@ function computeConversion(){
     var spelled=spellNote(n.midi, origKey.fifths);
     var writtenMidi=n.midi+semiShift+octSemi;
     var p=spelled.p+stepShift+octSteps;
+    var folded=false;
+    if(state.foldRange){
+      while(writtenMidi<dst.low){ writtenMidi+=12; p+=7; folded=true; }
+      while(writtenMidi>dst.high){ writtenMidi-=12; p-=7; folded=true; }
+    }
     var letter=mod(p,7), oct=Math.floor(p/7);
     var acc=writtenMidi-((oct+1)*12+LETTER_SEMI[letter]);
     return {
@@ -66,6 +71,7 @@ function computeConversion(){
       concertMidi:writtenMidi+dst.semi,
       p:p, letter:letter, octave:oct, acc:acc,
       startBeat:n.startBeat, endBeat:n.endBeat, velocity:n.velocity,
+      folded:folded,
       outOfRange: writtenMidi<dst.low || writtenMidi>dst.high
     };
   }
@@ -131,6 +137,7 @@ function computeConversion(){
     concertKey:{fifths:concertFifths, minor:origKey.minor},
     semiShift:semiShift, stepShift:stepShift,
     notes:notes, beatsPerMeasure:beatsPerMeasure, measures:measures,
-    outCount:notes.filter(function(n){return n.outOfRange;}).length
+    outCount:notes.filter(function(n){return n.outOfRange;}).length,
+    foldedCount:notes.filter(function(n){return n.folded;}).length
   };
 }

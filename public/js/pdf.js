@@ -67,7 +67,7 @@ function downloadPdf(){
   var contentW=PAGE_W-MARGIN_X*2;
   /* 1段分の高さ（描画単位）×段数×2（scale）＝1システムの実高さ */
   var staffCount=conv.staves?conv.staves.length:1;
-  var perStaffH=staffCount>1?114:128;
+  var perStaffH=staffCount>1?132:140;
   var SYSTEM_H=perStaffH*staffCount*2;
   var systemsPerPage=Math.max(1,Math.floor((PAGE_H-HEADER_H-BOTTOM)/SYSTEM_H));
   /* 実際の段組みでページを割る（小節幅が可変なため。ラベル幅も差し引く） */
