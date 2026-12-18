@@ -67,8 +67,46 @@ function measureSegments(conv){
   return segs;
 }
 
+/* 小節の理想幅：音符の数＋段頭の音部記号・調号・拍子の分 */
+function measureIdealWidth(mi, segs, conv, isSystemStart){
+  var offs={}, notes=0;
+  segs[mi].forEach(function(sg){ offs[sg.offset]=1; notes++; });
+  var onsets=Math.max(1, Object.keys(offs).length);
+  var content=Math.max(110, Math.min(420, 30+onsets*30+Math.max(0,notes-onsets)*6));
+  var header=0;
+  if(isSystemStart){
+    header=38; /* 音部記号 */
+    var f=Math.abs(conv.dstKey.fifths);
+    if(f) header+=8+f*11; /* 調号 */
+    if(mi===0) header+=34; /* 拍子 */
+  }
+  return header+content;
+}
+/* 幅に収まるよう小節を段に詰める。各段は横幅いっぱいに伸ばす（最後の段は伸ばしすぎない） */
+function layoutSystems(start, count, width, segs, conv){
+  var systems=[], cur=[], curW=0;
+  for(var i=0;i<count;i++){
+    var mi=start+i;
+    var w=measureIdealWidth(mi, segs, conv, cur.length===0);
+    if(cur.length && curW+w>width){
+      systems.push(cur); cur=[]; curW=0;
+      w=measureIdealWidth(mi, segs, conv, true);
+    }
+    cur.push({measure:mi, w:w}); curW+=w;
+  }
+  if(cur.length) systems.push(cur);
+  systems.forEach(function(sys, si){
+    var sum=sys.reduce(function(a,m){return a+m.w;},0);
+    var factor=width/sum;
+    if(si===systems.length-1 && systems.length>1) factor=Math.min(factor,1.35);
+    var x=0;
+    sys.forEach(function(m){ m.w*=factor; m.x=x; x+=m.w; });
+  });
+  return systems;
+}
+
 function renderScoreInto(container, opts){
-  /* opts: width, startMeasure, count, measureTarget, systemH, interactive */
+  /* opts: width, startMeasure, count, systemH, scale */
   var conv=state.converted, song=state.song, VF=window.Vex && window.Vex.Flow;
   container.innerHTML="";
   if(!VF){
@@ -79,9 +117,8 @@ function renderScoreInto(container, opts){
   var segs=measureSegments(conv);
   var start=opts.startMeasure, count=opts.count;
   var scale=opts.scale||1;
-  var perSystem=Math.max(opts.minPerSystem||1, Math.floor(opts.width/opts.measureTarget));
-  var systems=Math.ceil(count/perSystem);
-  var measureW=opts.width/perSystem;
+  var layout=layoutSystems(start, count, opts.width, segs, conv);
+  var systems=layout.length;
   var height=systems*opts.systemH+16;
   var renderer=new VF.Renderer(container, VF.Renderer.Backends.SVG);
   renderer.resize(opts.width*scale, height*scale);
@@ -92,11 +129,10 @@ function renderScoreInto(container, opts){
   var restKey=conv.dst.clef==="bass"?"d/3":conv.dst.clef==="alto"?"c/4":"b/4";
 
   for(var s=0;s<systems;s++){
-    var sysFirst=start+s*perSystem;
-    var sysLast=Math.min(start+count, sysFirst+perSystem);
+    var sys=layout[s], sysFirst=sys[0].measure;
     var staveY=8+s*opts.systemH;
-    for(var mi=sysFirst; mi<sysLast; mi++){
-      var x=(mi-sysFirst)*measureW;
+    for(var k=0;k<sys.length;k++){
+      var mi=sys[k].measure, x=sys[k].x, measureW=sys[k].w;
       var stave=new VF.Stave(x, staveY, measureW);
       if(mi===sysFirst){
         stave.addClef(conv.dst.clef);
@@ -223,23 +259,15 @@ function renderScoreInto(container, opts){
       svg.appendChild(t);
     });
   }
-  return {rects:rects, height:height, perSystem:perSystem};
+  return {rects:rects, height:height, systems:systems};
 }
 
 function renderScore(){
   var conv=state.converted, paper=$("paper"), score=$("score");
   var width=Math.max(280, paper.clientWidth-12);
   var drawn=Math.min(conv.measures, MAX_MEASURES_DRAWN);
-  /* 音符の密度で小節幅を決める */
-  var segs=measureSegments(conv), maxOnsets=1;
-  segs.slice(0,drawn).forEach(function(list){
-    var offs={}; list.forEach(function(sg){ offs[sg.offset]=1; });
-    maxOnsets=Math.max(maxOnsets, Object.keys(offs).length);
-  });
-  var target=Math.max(175, Math.min(330, 125+maxOnsets*24));
   var res=renderScoreInto(score,{width:width, startMeasure:0, count:drawn,
-                                 measureTarget:target, systemH:134,
-                                 minPerSystem:width>=330?2:1});
+                                 systemH:134});
   measureRects=res.rects;
   score.style.height=res.height+"px";
   /* 小節クリック領域 */

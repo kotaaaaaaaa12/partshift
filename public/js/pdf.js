@@ -65,10 +65,20 @@ function downloadPdf(){
   btn.disabled=true; btn.textContent="作成中…";
   var PAGE_W=2480, PAGE_H=3508, MARGIN_X=180, HEADER_H=310, BOTTOM=150, SYSTEM_H=256;
   var contentW=PAGE_W-MARGIN_X*2;
-  var perSystem=Math.max(1,Math.floor((contentW/2)/220));
   var systemsPerPage=Math.max(1,Math.floor((PAGE_H-HEADER_H-BOTTOM)/SYSTEM_H));
-  var perPage=perSystem*systemsPerPage;
-  var pages=Math.max(1,Math.ceil(conv.measures/perPage));
+  /* 実際の段組みでページを割る（小節幅が可変なため） */
+  var allSystems=layoutSystems(0, conv.measures, contentW/2,
+                               measureSegments(conv), conv);
+  var pageRanges=[];
+  for(var si=0;si<allSystems.length;si+=systemsPerPage){
+    var chunk=allSystems.slice(si,si+systemsPerPage);
+    var first=chunk[0][0].measure;
+    var lastSys=chunk[chunk.length-1];
+    pageRanges.push({start:first,
+                     count:lastSys[lastSys.length-1].measure-first+1});
+  }
+  if(!pageRanges.length) pageRanges.push({start:0,count:0});
+  var pages=pageRanges.length;
   var dstK=keyName(conv.dstKey.fifths,conv.dstKey.minor);
   var title=state.song.name.replace(/\.(mid|midi)$/i,"");
   var sub=conv.dst.name+" ・ "+dstK.jp
@@ -80,10 +90,9 @@ function downloadPdf(){
   document.body.appendChild(off);
 
   function renderPage(page){
-    var start=page*perPage;
-    var count=Math.min(perPage, conv.measures-start);
-    renderScoreInto(off,{width:contentW/2, startMeasure:start, count:count,
-                         measureTarget:220, systemH:SYSTEM_H/2, scale:2});
+    var range=pageRanges[page];
+    renderScoreInto(off,{width:contentW/2, startMeasure:range.start,
+                         count:range.count, systemH:SYSTEM_H/2, scale:2});
     var svg=off.querySelector("svg");
     return svgToImage(svg).then(function(img){
       var canvas=document.createElement("canvas");
