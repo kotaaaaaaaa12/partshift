@@ -134,3 +134,22 @@ function computeConversion(){
     outCount:notes.filter(function(n){return n.outOfRange;}).length
   };
 }
+
+/* パート選択を反映した変換結果（-1=全パート） */
+function partLabel(conv){
+  if(state.staffFilter<0 || !conv.staves || !conv.staves[state.staffFilter])
+    return null;
+  var st=conv.staves[state.staffFilter];
+  return st.label || (conv.dst.name+" "+(state.staffFilter+1));
+}
+function viewConv(){
+  var conv=state.converted;
+  if(!conv || state.staffFilter<0 || !conv.staves ||
+     !conv.staves[state.staffFilter]) return conv;
+  var st=conv.staves[state.staffFilter];
+  var view=Object.assign({},conv);
+  view.staves=[st];
+  view.notes=st.notes;
+  view.outCount=st.notes.filter(function(n){return n.outOfRange;}).length;
+  return view;
+}

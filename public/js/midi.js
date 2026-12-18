@@ -235,13 +235,13 @@ function buildMidi(conv, mode){ // mode: "written" | "concert"
   return new Uint8Array(out);
 }
 function downloadMidi(mode){
-  var conv=state.converted;
+  var conv=viewConv();
   var data=buildMidi(conv,mode);
   var blob=new Blob([data],{type:"audio/midi"});
   var base=state.song.name.replace(/\.(mid|midi)$/i,"").replace(/[\\/:*?"<>|]/g,"_");
   var a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
-  a.download=base+"_"+conv.dst.id+"_"+mode+".mid";
+  a.download=base+"_"+conv.dst.id+(state.staffFilter>=0?"_part"+(state.staffFilter+1):"")+"_"+mode+".mid";
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
 }

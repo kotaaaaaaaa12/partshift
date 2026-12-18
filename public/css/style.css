@@ -165,3 +165,12 @@
   body.no-song .empty span{font-size:15px;font-weight:600}
   body.no-song .empty small{font-size:12px;color:var(--faint)}
   body.no-song .empty:hover{border-color:var(--accent)}
+
+  /* パート選択 */
+  .staff-sel{display:none}
+  .staff-sel.show{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+  body.no-song .staff-sel{display:none}
+  .staff-chip{font:inherit;font-size:13px;padding:7px 14px;border-radius:999px;
+    border:1px solid var(--line-strong);background:var(--surface,#fff);
+    color:var(--ink);cursor:pointer}
+  .staff-chip.sel{background:var(--primary-bg);border-color:var(--primary-bg);color:var(--primary-ink)}

@@ -59,7 +59,7 @@ function buildPdf(jpegDataUrls, imgW, imgH){
   return new Blob(parts,{type:"application/pdf"});
 }
 function downloadPdf(){
-  var conv=state.converted, btn=$("dlPdf");
+  var conv=viewConv(), btn=$("dlPdf");
   if(!window.Vex){ showError("PDFを作成できませんでした"); return; }
   var origHtml=btn.innerHTML;
   btn.disabled=true; btn.textContent="作成中…";
@@ -86,7 +86,7 @@ function downloadPdf(){
   var pages=pageRanges.length;
   var dstK=keyName(conv.dstKey.fifths,conv.dstKey.minor);
   var title=state.song.name.replace(/\.(mid|midi)$/i,"");
-  var sub=conv.dst.name+" ・ "+dstK.jp
+  var sub=(partLabel(state.converted)||conv.dst.name)+" ・ "+dstK.jp
     +(conv.dstKey.fifths? "（"+dstK.sig+"）":"")
     +" ・ "+state.song.timeSig.num+"/"+state.song.timeSig.den
     +" ・ BPM "+state.song.bpm;
@@ -97,7 +97,7 @@ function downloadPdf(){
   function renderPage(page){
     var range=pageRanges[page];
     renderScoreInto(off,{width:contentW/2, startMeasure:range.start,
-                         count:range.count, systemH:perStaffH, scale:2});
+                         count:range.count, systemH:perStaffH, scale:2, conv:conv});
     var svg=off.querySelector("svg");
     return svgToImage(svg).then(function(img){
       var canvas=document.createElement("canvas");

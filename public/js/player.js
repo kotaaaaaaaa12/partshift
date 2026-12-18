@@ -83,7 +83,7 @@ function beginPlayback(startMeasure, endMeasure){
   var bpmVal=Number($("tempo").value);
   var rangeStart=startMeasure*conv.beatsPerMeasure;
   var rangeEnd=endMeasure*conv.beatsPerMeasure;
-  var notes=conv.notes.filter(function(n){
+  var notes=viewConv().notes.filter(function(n){
     return n.endBeat>rangeStart+1e-6 && n.startBeat<rangeEnd-1e-6;
   }).map(function(n){
     var c=Object.assign({},n);

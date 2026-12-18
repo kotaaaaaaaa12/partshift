@@ -51,7 +51,7 @@ function loadSong(song){
   document.body.classList.remove("no-song");
   state.song=song;
   state.keyOverride=null; $("keySel").value="auto";
-  state.octaveShift=0; state.selectedMeasure=0;
+  state.octaveShift=0; state.selectedMeasure=0; state.staffFilter=-1;
   var idx=song.tracks.findIndex(function(t){return !t.isDrum && t.notes.length>0;});
   if(idx<0) idx=0;
   /* 初期選択：最初のトラックと同じ推測楽器のトラックをまとめて含める
@@ -103,7 +103,7 @@ function renderTracks(){
       stopPlayback();
       var first=state.song.tracks[state.includedTracks[0]];
       if(first) state.srcId=first.guessedId;
-      state.octaveShift=0; state.selectedMeasure=0;
+      state.octaveShift=0; state.selectedMeasure=0; state.staffFilter=-1;
       renderAll();
     });
     list.appendChild(b);
@@ -144,6 +144,7 @@ function renderAll(){
     warn.classList.remove("show"); warn.innerHTML="";
   }
   $("hintRange").innerHTML=conv.outCount>0?' ・ <span class="red">赤</span>=音域外':"";
+  renderStaffSel(conv);
   renderScore();
 }
 
@@ -298,3 +299,31 @@ function init(){
   lastW=$("paper").clientWidth;
 }
 document.addEventListener("DOMContentLoaded",init);
+
+/* パート選択（複数段のときだけ表示） */
+function renderStaffSel(conv){
+  var box=$("staffSel");
+  if(!box) return;
+  var staves=conv.staves||[];
+  if(state.staffFilter>=staves.length) state.staffFilter=-1;
+  box.innerHTML="";
+  if(staves.length<2){ box.classList.remove("show"); return; }
+  box.classList.add("show");
+  var items=[{idx:-1,label:"全パート"}].concat(staves.map(function(st,i){
+    return {idx:i, label:st.label||("パート"+(i+1))};
+  }));
+  items.forEach(function(it){
+    var b=document.createElement("button");
+    b.type="button";
+    b.className="staff-chip"+(state.staffFilter===it.idx?" sel":"");
+    b.setAttribute("aria-pressed",String(state.staffFilter===it.idx));
+    b.title=it.idx<0?"全パートを表示・再生":"このパートだけ表示・再生・保存";
+    b.textContent=it.label;
+    b.addEventListener("click",function(){
+      if(state.staffFilter===it.idx) return;
+      state.staffFilter=it.idx;
+      stopPlayback(); renderAll();
+    });
+    box.appendChild(b);
+  });
+}

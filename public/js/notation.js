@@ -138,7 +138,7 @@ function layoutSystems(start, count, width, segs, conv){
 
 function renderScoreInto(container, opts){
   /* opts: width, startMeasure, count, systemH, scale */
-  var conv=state.converted, song=state.song, VF=window.Vex && window.Vex.Flow;
+  var conv=opts.conv||state.converted, song=state.song, VF=window.Vex && window.Vex.Flow;
   container.innerHTML="";
   if(!VF){
     container.innerHTML='<p class="more">楽譜を表示できませんでした</p>';
@@ -368,10 +368,11 @@ function scoreSubtitleText(conv){
 }
 function updateScoreHead(){
   var conv=state.converted;
+  var pl=conv?partLabel(conv):null;
   if(!conv) return;
   var t=$("scoreTitle"), sub=$("scoreSub");
   if(t) t.textContent=scoreTitleText(state.song);
-  if(sub) sub.textContent=scoreSubtitleText(conv);
+  if(sub) sub.textContent=(pl?pl+" ・ ":"")+scoreSubtitleText(conv);
 }
 /* ズーム時の小節クリック領域（SVGの実寸に合わせる） */
 function zoomRect(r, zoom){
@@ -379,7 +380,7 @@ function zoomRect(r, zoom){
 }
 
 function renderScore(){
-  var conv=state.converted, paper=$("paper"), score=$("score");
+  var conv=viewConv(), paper=$("paper"), score=$("score");
   var viewport=$("scoreViewport");
   var width=Math.max(280, (viewport?viewport.clientWidth:paper.clientWidth-12));
   var drawn=Math.min(conv.measures, MAX_MEASURES_DRAWN);
@@ -390,7 +391,7 @@ function renderScore(){
   var effScale=baseScale*zoom;
   updateScoreHead();
   var res=renderScoreInto(score,{width:width/baseScale, startMeasure:0, count:drawn,
-                                 systemH:staffCount>1?148:150, scale:effScale});
+                                 systemH:staffCount>1?148:150, scale:effScale, conv:conv});
   measureRects=res.rects;
   score.style.width=(width*zoom)+"px";
   score.style.height=(res.height*effScale)+"px";
