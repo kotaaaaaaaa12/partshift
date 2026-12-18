@@ -147,6 +147,31 @@ function beginPlayback(startMeasure, endMeasure, preset){
     if(c.startBeat<rangeStart) c.startBeat=rangeStart;
     return c;
   }).sort(function(a,b){return a.startBeat-b.startBeat;});
+  /* タイ／スラーが途切れないよう音を繋ぐ：
+     同音の連続は1音にまとめ、次の音までの小さな隙間は伸ばして埋める */
+  var merged=[];
+  notes.forEach(function(n){
+    var last=merged[merged.length-1];
+    if(last && last.concertMidi===n.concertMidi &&
+       n.startBeat-last.endBeat<=0.06){
+      last.endBeat=Math.max(last.endBeat,n.endBeat);
+    }else merged.push(n);
+  });
+  notes=merged;
+  var onsets=[];
+  notes.forEach(function(n){
+    if(!onsets.length || n.startBeat>onsets[onsets.length-1]+1e-6)
+      onsets.push(n.startBeat);
+  });
+  notes.forEach(function(n){
+    for(var i=0;i<onsets.length;i++){
+      if(onsets[i]>n.startBeat+1e-6){
+        if(onsets[i]-n.endBeat>0 && onsets[i]-n.endBeat<=0.3)
+          n.endBeat=onsets[i];
+        break;
+      }
+    }
+  });
   var master=audioCtx.createGain(); master.gain.value=0.9;
   var comp=audioCtx.createDynamicsCompressor();
   master.connect(comp); comp.connect(audioCtx.destination);
@@ -184,7 +209,7 @@ function schedulerTick(){
       if(ps.preset && sfPlayer){
         try{
           var env=sfPlayer.queueWaveTable(audioCtx,ps.master,ps.preset,when,
-            n.concertMidi,durSec,0.25+0.75*(n.velocity/127));
+            n.concertMidi,durSec+0.04,0.25+0.75*(n.velocity/127));
           if(env) ps.envelopes.push(env);
         }catch(e){
           playVoice(ps.master,n.concertMidi,when,durSec,n.velocity,ps.family);
