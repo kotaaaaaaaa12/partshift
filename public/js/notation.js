@@ -391,12 +391,14 @@ function renderScore(){
   var drawn=Math.min(conv.measures, MAX_MEASURES_DRAWN);
   var staffCount=conv.staves?conv.staves.length:1;
   var zoom=state.zoom||1;
-  /* 譜面らしい比率にするため、五線全体を縮小して描く（MuseScore風） */
-  var baseScale=Math.min(0.95, Math.max(0.58, width/640))*densityFactor(conv);
+  /* MuseScore風の比率：五線は小さめに、余白を広く */
+  var baseScale=Math.min(0.95, Math.max(0.58, width/640))*0.62*densityFactor(conv);
   var effScale=baseScale*zoom;
+  /* 段の縦ピッチは表示上およそ一定（単段64px・複数段52px/段） */
+  var systemH=Math.round((staffCount>1?52:64)/effScale);
   updateScoreHead();
   var res=renderScoreInto(score,{width:width/baseScale, startMeasure:0, count:drawn,
-                                 systemH:staffCount>1?132:140, scale:effScale, conv:conv});
+                                 systemH:systemH, scale:effScale, conv:conv});
   measureRects=res.rects;
   score.style.width=(width*zoom)+"px";
   score.style.height=(res.height*effScale)+"px";
