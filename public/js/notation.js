@@ -92,30 +92,35 @@ function scoreLabelWidth(conv){
    staffSegs は段ごとのセグメント配列（単段の segs も可） */
 function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
   if(!Array.isArray(staffSegs[0]&&staffSegs[0][0])) staffSegs=[staffSegs];
-  var content=110;
+  var content=64;
   staffSegs.forEach(function(segs){
     var offs={}, notes=0;
     (segs[mi]||[]).forEach(function(sg){ offs[sg.offset]=1; notes++; });
     var onsets=Math.max(1, Object.keys(offs).length);
     content=Math.max(content,
-      Math.min(420, 30+onsets*30+Math.max(0,notes-onsets)*6));
+      Math.min(260, 20+onsets*18+Math.max(0,notes-onsets)*4));
   });
   var header=0;
   if(isSystemStart){
-    header=38; /* 音部記号 */
+    header=30; /* 音部記号 */
     var f=Math.abs(conv.dstKey.fifths);
-    if(f) header+=8+f*11; /* 調号 */
-    if(mi===0) header+=34; /* 拍子 */
+    if(f) header+=6+f*9; /* 調号 */
+    if(mi===0) header+=26; /* 拍子 */
   }
   return header+content;
 }
 /* 幅に収まるよう小節を段に詰める。各段は横幅いっぱいに伸ばす（最後の段は伸ばしすぎない） */
 function layoutSystems(start, count, width, segs, conv){
+  /* 1段4〜5小節が目安。音符が濃い小節は自然に減る */
+  var maxPerSystem=width>=560?5:4;
   var systems=[], cur=[], curW=0;
   for(var i=0;i<count;i++){
     var mi=start+i;
     var w=measureIdealWidth(mi, segs, conv, cur.length===0);
-    if(cur.length && curW+w>width){
+    var overflow=curW+w>width;
+    /* 4小節未満なら多少はみ出しても詰めて、段全体を縮めて収める */
+    if(cur.length && (cur.length>=maxPerSystem ||
+       (overflow && !(cur.length<4 && curW+w<=width*1.3)))){
       systems.push(cur); cur=[]; curW=0;
       w=measureIdealWidth(mi, segs, conv, true);
     }
@@ -125,7 +130,7 @@ function layoutSystems(start, count, width, segs, conv){
   systems.forEach(function(sys, si){
     var sum=sys.reduce(function(a,m){return a+m.w;},0);
     var factor=width/sum;
-    if(si===systems.length-1 && systems.length>1) factor=Math.min(factor,1.35);
+    if(si===systems.length-1 && systems.length>1) factor=Math.min(factor,1.15);
     var x=0;
     sys.forEach(function(m){ m.w*=factor; m.x=x; x+=m.w; });
   });
