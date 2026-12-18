@@ -109,18 +109,20 @@ function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
   }
   return header+content;
 }
-/* 1段5小節固定（最後の段だけ余り）。小節幅は音符の濃さで配分し、段幅いっぱいに合わせる */
+/* 1段3〜5小節で自動調整：音符が濃い段は小節数を減らす。
+   小節幅は音符の濃さで配分し、段幅いっぱいに合わせる（最後の段は伸ばしすぎない） */
 function layoutSystems(start, count, width, segs, conv){
-  var PER_SYSTEM=5;
-  var systems=[];
-  for(var i=0;i<count;i+=PER_SYSTEM){
-    var sys=[];
-    for(var j=0;j<PER_SYSTEM && i+j<count;j++){
-      var mi=start+i+j;
-      sys.push({measure:mi, w:measureIdealWidth(mi, segs, conv, j===0)});
+  var systems=[], cur=[], curW=0;
+  for(var i=0;i<count;i++){
+    var mi=start+i;
+    var w=measureIdealWidth(mi, segs, conv, cur.length===0);
+    if(cur.length>=3 && (cur.length>=5 || curW+w>width*1.05)){
+      systems.push(cur); cur=[]; curW=0;
+      w=measureIdealWidth(mi, segs, conv, true);
     }
-    systems.push(sys);
+    cur.push({measure:mi, w:w}); curW+=w;
   }
+  if(cur.length) systems.push(cur);
   systems.forEach(function(sys, si){
     var sum=sys.reduce(function(a,m){return a+m.w;},0);
     var isLast=si===systems.length-1 && systems.length>1;
