@@ -6,7 +6,7 @@ var state = {
   srcId:"piano", dstId:"sax-alto",
   mode:"concert",           // concert=実音 / written=元の楽器の楽譜通り
   keyOverride:null,         // null=自動 / {fifths,minor}
-  octaveShift:0, foldRange:false,
+  octaveShift:0,
   selectedMeasure:0, zoom:1,
   loop:false, metronome:false, timbre:"dst",
   converted:null

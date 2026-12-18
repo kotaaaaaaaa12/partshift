@@ -50,7 +50,7 @@ function loadSong(song){
   stopPlayback();
   state.song=song;
   state.keyOverride=null; $("keySel").value="auto";
-  state.octaveShift=0; state.foldRange=false; state.selectedMeasure=0;
+  state.octaveShift=0; state.selectedMeasure=0;
   var idx=song.tracks.findIndex(function(t){return !t.isDrum && t.notes.length>0;});
   if(idx<0) idx=0;
   /* 初期選択：最初のトラックと同じ推測楽器のトラックをまとめて含める
@@ -102,7 +102,7 @@ function renderTracks(){
       stopPlayback();
       var first=state.song.tracks[state.includedTracks[0]];
       if(first) state.srcId=first.guessedId;
-      state.octaveShift=0; state.foldRange=false; state.selectedMeasure=0;
+      state.octaveShift=0; state.selectedMeasure=0;
       renderAll();
     });
     list.appendChild(b);
@@ -130,33 +130,14 @@ function renderAll(){
   /* 音域警告 */
   var warn=$("rangeWarn");
   if(conv.outCount>0){
-    var suggest=null;
-    [1,-1,2,-2].forEach(function(d){
-      if(suggest!==null) return;
-      if(conv.notes.every(function(n){
-        var m=n.writtenMidi+d*12; return m>=conv.dst.low&&m<=conv.dst.high;
-      })) suggest=d;
-    });
+    var lowCount=conv.notes.filter(function(n){return n.writtenMidi<conv.dst.low;}).length;
+    var dir=lowCount>=conv.outCount-lowCount?1:-1;
     warn.innerHTML="<span><b>音域外 "+conv.outCount+"音</b></span>"
-      +(suggest!==null
-        ? '<button class="btn" type="button" id="octSuggest">'
-          +(suggest>0?"+"+suggest:suggest)+"オクターブで収める</button>"
-        : "")
-      +'<button class="btn" type="button" id="foldBtn" title="音域外の音だけオクターブ移動して音域に収めます">音域外だけ収める</button>';
+      +'<button class="btn" type="button" id="octWhole" title="全部の音をオクターブ移動します">全体を'
+      +(dir>0?"+1":"-1")+"オクターブ</button>";
     warn.classList.add("show");
-    var sb=$("octSuggest");
-    if(sb) sb.addEventListener("click",function(){
-      state.octaveShift+=suggest; stopPlayback(); renderAll();
-    });
-    $("foldBtn").addEventListener("click",function(){
-      state.foldRange=true; stopPlayback(); renderAll();
-    });
-  }else if(state.foldRange && conv.foldedCount>0){
-    warn.innerHTML="<span>音域外 "+conv.foldedCount+"音をオクターブ移動中</span>"
-      +'<button class="btn" type="button" id="foldBtn">戻す</button>';
-    warn.classList.add("show");
-    $("foldBtn").addEventListener("click",function(){
-      state.foldRange=false; stopPlayback(); renderAll();
+    $("octWhole").addEventListener("click",function(){
+      state.octaveShift+=dir; stopPlayback(); renderAll();
     });
   }else{
     warn.classList.remove("show"); warn.innerHTML="";
