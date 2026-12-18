@@ -61,6 +61,11 @@ function computeConversion(){
     var p=spelled.p+stepShift+octSteps;
     var letter=mod(p,7), oct=Math.floor(p/7);
     var acc=writtenMidi-((oct+1)*12+LETTER_SEMI[letter]);
+    /* ダブルシャープ／ダブルフラットは異名同音に書き換える（F𝄪→G♮等） */
+    while(acc>1){ p++; letter=mod(p,7); oct=Math.floor(p/7);
+      acc=writtenMidi-((oct+1)*12+LETTER_SEMI[letter]); }
+    while(acc<-1){ p--; letter=mod(p,7); oct=Math.floor(p/7);
+      acc=writtenMidi-((oct+1)*12+LETTER_SEMI[letter]); }
     return {
       origMidi:n.midi, writtenMidi:writtenMidi,
       concertMidi:writtenMidi+dst.semi,

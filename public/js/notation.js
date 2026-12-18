@@ -222,18 +222,23 @@ function renderScoreInto(container, opts){
             if(n.outOfRange && note.setKeyStyle)
               note.setKeyStyle(ki,{fillStyle:"#dc2626",strokeStyle:"#dc2626"});
           });
-          /* タイ：分解した続き／前小節からの続き */
+          /* タイ：分解した続き／前小節からの続き。向きは音高で決める */
+          var tieDir=(sorted[0] && sorted[0].note.writtenMidi>=(clef==="bass"?50:71))?1:-1;
           if(prevNote){
-            ties.push(new VF.StaveTie({first_note:prevNote, last_note:note,
+            var tie1=new VF.StaveTie({first_note:prevNote, last_note:note,
               first_indexes:prevSorted.map(function(_,i){return i;}),
-              last_indexes:sorted.map(function(_,i){return i;})}));
+              last_indexes:sorted.map(function(_,i){return i;})});
+            if(tie1.setDirection) tie1.setDirection(tieDir);
+            ties.push(tie1);
           }else{
             sorted.forEach(function(sg,ki){
               if(sg.tieFromPrev && prevPieceById[staffIdx+":"+sg.note._id]){
                 var prev=prevPieceById[staffIdx+":"+sg.note._id];
                 if(prev.sys!==currentSystem) return; /* 段をまたぐタイは描かない */
-                ties.push(new VF.StaveTie({first_note:prev.note, last_note:note,
-                  first_indexes:[prev.index], last_indexes:[ki]}));
+                var tie2=new VF.StaveTie({first_note:prev.note, last_note:note,
+                  first_indexes:[prev.index], last_indexes:[ki]});
+                if(tie2.setDirection) tie2.setDirection(tieDir);
+                ties.push(tie2);
               }
             });
           }
