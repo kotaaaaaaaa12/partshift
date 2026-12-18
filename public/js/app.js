@@ -251,7 +251,7 @@ function init(){
     var m=Number(g.getAttribute("data-measure"));
     state.selectedMeasure=m;
     updateMeasureHighlights();
-    startPlayback(m,m+1);
+    startPlayback(m,state.converted.measures);
   });
 
   /* ズーム／全画面 */

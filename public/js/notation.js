@@ -109,28 +109,23 @@ function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
   }
   return header+content;
 }
-/* 幅に収まるよう小節を段に詰める。各段は横幅いっぱいに伸ばす（最後の段は伸ばしすぎない） */
+/* 1段5小節固定（最後の段だけ余り）。小節幅は音符の濃さで配分し、段幅いっぱいに合わせる */
 function layoutSystems(start, count, width, segs, conv){
-  /* 1段4〜5小節が目安。音符が濃い小節は自然に減る */
-  var maxPerSystem=width>=560?5:4;
-  var systems=[], cur=[], curW=0;
-  for(var i=0;i<count;i++){
-    var mi=start+i;
-    var w=measureIdealWidth(mi, segs, conv, cur.length===0);
-    var overflow=curW+w>width;
-    /* 4小節未満なら多少はみ出しても詰めて、段全体を縮めて収める */
-    if(cur.length && (cur.length>=maxPerSystem ||
-       (overflow && !(cur.length<4 && curW+w<=width*1.3)))){
-      systems.push(cur); cur=[]; curW=0;
-      w=measureIdealWidth(mi, segs, conv, true);
+  var PER_SYSTEM=5;
+  var systems=[];
+  for(var i=0;i<count;i+=PER_SYSTEM){
+    var sys=[];
+    for(var j=0;j<PER_SYSTEM && i+j<count;j++){
+      var mi=start+i+j;
+      sys.push({measure:mi, w:measureIdealWidth(mi, segs, conv, j===0)});
     }
-    cur.push({measure:mi, w:w}); curW+=w;
+    systems.push(sys);
   }
-  if(cur.length) systems.push(cur);
   systems.forEach(function(sys, si){
     var sum=sys.reduce(function(a,m){return a+m.w;},0);
-    var factor=Math.min(width/sum, si===systems.length-1&&systems.length>1?1.15:1.3);
-    var x=Math.max(0,(width-sum*factor)/2);
+    var isLast=si===systems.length-1 && systems.length>1;
+    var factor=isLast?Math.min(width/sum,1.3):width/sum;
+    var x=0;
     sys.forEach(function(m){ m.w*=factor; m.x=x; x+=m.w; });
   });
   return systems;
@@ -392,7 +387,7 @@ function renderScore(){
   var effScale=baseScale*zoom;
   updateScoreHead();
   var res=renderScoreInto(score,{width:width/baseScale, startMeasure:0, count:drawn,
-                                 systemH:staffCount>1?148:150, scale:effScale, conv:conv});
+                                 systemH:staffCount>1?132:140, scale:effScale, conv:conv});
   measureRects=res.rects;
   score.style.width=(width*zoom)+"px";
   score.style.height=(res.height*effScale)+"px";
