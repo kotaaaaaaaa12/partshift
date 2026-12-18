@@ -52,8 +52,18 @@ function loadSong(song){
   state.keyOverride=null; $("keySel").value="auto";
   state.octaveShift=0; state.selectedMeasure=0;
   var idx=song.tracks.findIndex(function(t){return !t.isDrum && t.notes.length>0;});
-  state.trackIdx=idx>=0?idx:0;
-  if(song.tracks[state.trackIdx]) state.srcId=song.tracks[state.trackIdx].guessedId;
+  if(idx<0) idx=0;
+  /* 初期選択：最初のトラックと同じ推測楽器のトラックをまとめて含める
+     （ピアノ右手＋左手など。吹奏楽の全パート入りなら同楽器だけ） */
+  var guessed=song.tracks[idx]?song.tracks[idx].guessedId:null;
+  state.includedTracks=song.tracks
+    .map(function(t,i){return i;})
+    .filter(function(i){
+      var t=song.tracks[i];
+      return !t.isDrum && t.notes.length>0 && t.guessedId===guessed;
+    });
+  if(!state.includedTracks.length) state.includedTracks=[idx];
+  if(song.tracks[idx]) state.srcId=song.tracks[idx].guessedId;
   $("tempo").value=song.bpm;
   $("bpmVal").textContent="BPM "+song.bpm;
   var fn=$("fileName");
@@ -67,20 +77,31 @@ function renderTracks(){
   var list=$("trackList"); list.innerHTML="";
   if(state.song.tracks.length<2) return;
   state.song.tracks.forEach(function(tr,i){
+    var included=state.includedTracks.indexOf(i)>=0;
     var b=document.createElement("button");
-    b.type="button"; b.className="track"+(i===state.trackIdx?" sel":"");
+    b.type="button"; b.className="track"+(included?" sel":"");
+    b.setAttribute("aria-pressed",String(included));
+    b.title=tr.isDrum?"ドラムは対象外":"タップで変換に含める／外す";
     var badge="";
     if(tr.isDrum) badge='<span class="badge drum">対象外</span>';
-    else if(i===state.trackIdx) badge='<span class="badge">変換中</span>';
+    else if(included) badge='<span class="badge">変換中</span>';
     b.innerHTML='<span class="tname">'+esc(tr.name)+"</span>"
       +'<span class="tmeta">'+(tr.isDrum?"ドラム "+tr.drumCount+"音":"音符 "+tr.notes.length+"音")
       +(!tr.isDrum&&tr.notes.length?" ・ 推測："+esc(INST[tr.guessedId].name):"")
       +"</span>"+badge;
     b.disabled=tr.isDrum||tr.notes.length===0;
     b.addEventListener("click",function(){
+      var pos=state.includedTracks.indexOf(i);
+      if(pos>=0){
+        if(state.includedTracks.length<=1) return; // 最低1トラックは残す
+        state.includedTracks.splice(pos,1);
+      }else{
+        state.includedTracks.push(i);
+        state.includedTracks.sort(function(a,b2){return a-b2;});
+      }
       stopPlayback();
-      state.trackIdx=i;
-      state.srcId=tr.guessedId;
+      var first=state.song.tracks[state.includedTracks[0]];
+      if(first) state.srcId=first.guessedId;
       state.octaveShift=0; state.selectedMeasure=0;
       renderAll();
     });
@@ -238,6 +259,35 @@ function init(){
     state.selectedMeasure=m;
     updateMeasureHighlights();
     startPlayback(m,m+1);
+  });
+
+  /* ズーム／全画面 */
+  var ZOOM_LEVELS=[0.5,0.75,1,1.25,1.5,2];
+  function setZoom(z){
+    state.zoom=z;
+    $("zoomVal").textContent=Math.round(z*100)+"%";
+    $("zoomOut").disabled=z<=ZOOM_LEVELS[0];
+    $("zoomIn").disabled=z>=ZOOM_LEVELS[ZOOM_LEVELS.length-1];
+    if(state.converted) renderScore();
+  }
+  $("zoomIn").addEventListener("click",function(){
+    var next=ZOOM_LEVELS.filter(function(z){return z>state.zoom+1e-9;})[0];
+    if(next) setZoom(next);
+  });
+  $("zoomOut").addEventListener("click",function(){
+    var prev=ZOOM_LEVELS.filter(function(z){return z<state.zoom-1e-9;});
+    if(prev.length) setZoom(prev[prev.length-1]);
+  });
+  $("fullscreenBtn").addEventListener("click",function(){
+    var paper=$("paper");
+    if(document.fullscreenElement){
+      if(document.exitFullscreen) document.exitFullscreen();
+    }else if(paper.requestFullscreen){
+      paper.requestFullscreen();
+    }
+  });
+  document.addEventListener("fullscreenchange",function(){
+    if(state.converted) renderScore();
   });
 
   $("dlWritten").addEventListener("click",function(){ downloadMidi("written"); });

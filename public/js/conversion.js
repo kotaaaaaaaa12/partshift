@@ -3,11 +3,27 @@
 /* ============================================================
    変換ロジック
    実音維持: 元の楽譜の音 → 実音 → 変換先の楽譜の音
+   複数トラック／大譜表は conv.staves（段ごと）に分ける
    ============================================================ */
+/* 楽器名の短縮形（「アルトサックス（E♭管）」→「アルトサックス」） */
+function shortInstName(inst){
+  return inst.name.replace(/（[^）]*）\s*$/,"");
+}
 function computeConversion(){
-  var song=state.song, track=song.tracks[state.trackIdx];
+  var song=state.song;
   var src=INST[state.srcId], dst=INST[state.dstId];
   var origKey = state.keyOverride || song.key || {fifths:0, minor:false};
+
+  // 変換に含めるトラック（無効な指定は除外し、最低1つは確保）
+  var included=(state.includedTracks||[]).filter(function(i){
+    var t=song.tracks[i];
+    return t && !t.isDrum && t.notes.length>0;
+  });
+  if(!included.length){
+    var first=song.tracks.findIndex(function(t){return !t.isDrum && t.notes.length>0;});
+    included=[first>=0?first:0];
+  }
+  included.sort(function(a,b){return a-b;});
 
   // 元の音 → 変換先の楽譜の音 へのシフト
   var semiShift, stepShift;
@@ -39,7 +55,7 @@ function computeConversion(){
   }
 
   var octSemi=state.octaveShift*12, octSteps=state.octaveShift*7;
-  var notes=track.notes.map(function(n){
+  function convertNote(n){
     var spelled=spellNote(n.midi, origKey.fifths);
     var writtenMidi=n.midi+semiShift+octSemi;
     var p=spelled.p+stepShift+octSteps;
@@ -52,12 +68,65 @@ function computeConversion(){
       startBeat:n.startBeat, endBeat:n.endBeat, velocity:n.velocity,
       outOfRange: writtenMidi<dst.low || writtenMidi>dst.high
     };
+  }
+  var perTrack=included.map(function(i){
+    return song.tracks[i].notes.map(convertNote);
   });
+
+  /* --- 段（staves）の決定 --- */
+  var staves=[], grand=false;
+  var shortName=shortInstName(dst);
+  if(included.length>=2){
+    if(dst.grand && included.length===2){
+      // 大譜表：右手=ト音、左手=ヘ音、ラベルなし
+      grand=true;
+      staves=[
+        {label:null, clef:"treble", notes:perTrack[0]},
+        {label:null, clef:"bass",   notes:perTrack[1]}
+      ];
+    }else{
+      // トラックごとに1段（例：アルトサックス 1 / 2）
+      staves=perTrack.map(function(notes,i){
+        return {label:shortName+" "+(i+1), clef:dst.clef, notes:notes};
+      });
+    }
+  }else if(dst.grand){
+    // 1トラック→大譜表：楽譜上の中央のドで右手／左手に振り分け
+    grand=true;
+    var rh=[], lh=[];
+    perTrack[0].forEach(function(n){
+      (n.writtenMidi>=60?rh:lh).push(n);
+    });
+    staves=[
+      {label:null, clef:"treble", notes:rh},
+      {label:null, clef:"bass",   notes:lh}
+    ];
+  }else if(src.grand && perTrack[0].length){
+    // 1トラックの大譜表（両手入り）→単旋律楽器：元の高さで2段に分ける
+    var notes0=perTrack[0];
+    var hi=notes0.filter(function(n){return n.origMidi>=60;});
+    var lo=notes0.filter(function(n){return n.origMidi<60;});
+    if(hi.length>=notes0.length*0.1 && lo.length>=notes0.length*0.1){
+      staves=[
+        {label:shortName+" 1", clef:dst.clef, notes:hi},
+        {label:shortName+" 2", clef:dst.clef, notes:lo}
+      ];
+    }
+  }
+  if(!staves.length){
+    staves=[{label:null, clef:dst.clef, notes:perTrack[0]}];
+  }
+
+  var notes=[];
+  staves.forEach(function(st){ notes=notes.concat(st.notes); });
   var beatsPerMeasure=song.timeSig.num*(4/song.timeSig.den);
   var maxEnd=notes.reduce(function(m,n){return Math.max(m,n.endBeat);},0);
   var measures=Math.max(1, Math.ceil(maxEnd/beatsPerMeasure-1e-6));
   return {
-    src:src, dst:dst, track:track, origKey:origKey,
+    src:src, dst:dst, track:song.tracks[included[0]],
+    tracks:included.map(function(i){return song.tracks[i];}),
+    includedTracks:included.slice(),
+    staves:staves, grand:grand, origKey:origKey,
     dstKey:{fifths:dstFifths, minor:origKey.minor},
     concertKey:{fifths:concertFifths, minor:origKey.minor},
     semiShift:semiShift, stepShift:stepShift,

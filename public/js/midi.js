@@ -225,22 +225,43 @@ function buildMidi(conv, mode){ // mode: "written" | "concert"
     {tick:0,order:1,bytes:[0xff,0x59,0x02,key.fifths&0xff,key.minor?1:0]},
     {tick:0,order:2,bytes:[0xff,0x51,0x03,(usPerBeat>>16)&255,(usPerBeat>>8)&255,usPerBeat&255]}
   ]);
-  var nameText=conv.dst.en+(mode==="written"?" (written pitch)":" (concert pitch)");
-  var nameBytes=Array.prototype.map.call(nameText,function(c){return c.charCodeAt(0)&0x7f;});
-  var events=[
-    {tick:0,order:0,bytes:[0xff,0x03].concat(vlqBytes(nameBytes.length),nameBytes)},
-    {tick:0,order:1,bytes:[0xc0,conv.dst.gm]}
-  ];
-  conv.notes.forEach(function(n){
-    var pitch=(mode==="written")?n.writtenMidi:n.concertMidi;
-    if(pitch<0||pitch>127) return;
-    var on=Math.round(n.startBeat*PPQ);
-    var off=Math.max(on+1,Math.round(n.endBeat*PPQ));
-    events.push({tick:on,order:3,bytes:[0x90,pitch,Math.max(1,Math.min(127,n.velocity))]});
-    events.push({tick:off,order:2,bytes:[0x80,pitch,0]});
+  /* 段ごとに1トラック（チャンネルはドラムの9を避けて割り当て） */
+  var staves=conv.staves&&conv.staves.length?conv.staves
+    :[{label:null, clef:conv.dst.clef, notes:conv.notes}];
+  function nameBytesOf(text){
+    if(typeof TextEncoder!=="undefined")
+      return Array.prototype.slice.call(new TextEncoder().encode(text));
+    return Array.prototype.map.call(text,function(c){return c.charCodeAt(0)&0x7f;});
+  }
+  var trackChunks=[];
+  staves.forEach(function(st,si){
+    var ch=si<9?si:si+1;
+    if(ch>15) ch=15;
+    var nameText;
+    if(staves.length===1)
+      nameText=conv.dst.en+(mode==="written"?" (written pitch)":" (concert pitch)");
+    else
+      nameText=st.label||(conv.dst.name+" "+(si+1));
+    var nameBytes=nameBytesOf(nameText);
+    var events=[
+      {tick:0,order:0,bytes:[0xff,0x03].concat(vlqBytes(nameBytes.length),nameBytes)},
+      {tick:0,order:1,bytes:[0xc0|ch,conv.dst.gm]}
+    ];
+    st.notes.forEach(function(n){
+      var pitch=(mode==="written")?n.writtenMidi:n.concertMidi;
+      if(pitch<0||pitch>127) return;
+      var on=Math.round(n.startBeat*PPQ);
+      var off=Math.max(on+1,Math.round(n.endBeat*PPQ));
+      events.push({tick:on,order:3,bytes:[0x90|ch,pitch,Math.max(1,Math.min(127,n.velocity))]});
+      events.push({tick:off,order:2,bytes:[0x80|ch,pitch,0]});
+    });
+    trackChunks.push(trackBytes(events));
   });
-  var header=chunk("MThd",[0,1,0,2,(PPQ>>8)&255,PPQ&255]);
-  return new Uint8Array(header.concat(conductor,trackBytes(events)));
+  var nTracks=1+trackChunks.length;
+  var header=chunk("MThd",[0,1,(nTracks>>8)&255,nTracks&255,(PPQ>>8)&255,PPQ&255]);
+  var out=header.concat(conductor);
+  trackChunks.forEach(function(tc){ out=out.concat(tc); });
+  return new Uint8Array(out);
 }
 function downloadMidi(mode){
   var conv=state.converted;

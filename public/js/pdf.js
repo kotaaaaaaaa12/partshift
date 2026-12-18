@@ -63,12 +63,17 @@ function downloadPdf(){
   if(!window.Vex){ showError("PDFを作成できませんでした"); return; }
   var origHtml=btn.innerHTML;
   btn.disabled=true; btn.textContent="作成中…";
-  var PAGE_W=2480, PAGE_H=3508, MARGIN_X=180, HEADER_H=310, BOTTOM=150, SYSTEM_H=256;
+  var PAGE_W=2480, PAGE_H=3508, MARGIN_X=180, HEADER_H=310, BOTTOM=150;
   var contentW=PAGE_W-MARGIN_X*2;
+  /* 1段分の高さ（描画単位）×段数×2（scale）＝1システムの実高さ */
+  var staffCount=conv.staves?conv.staves.length:1;
+  var perStaffH=staffCount>1?114:128;
+  var SYSTEM_H=perStaffH*staffCount*2;
   var systemsPerPage=Math.max(1,Math.floor((PAGE_H-HEADER_H-BOTTOM)/SYSTEM_H));
-  /* 実際の段組みでページを割る（小節幅が可変なため） */
-  var allSystems=layoutSystems(0, conv.measures, contentW/2,
-                               measureSegments(conv), conv);
+  /* 実際の段組みでページを割る（小節幅が可変なため。ラベル幅も差し引く） */
+  var allSystems=layoutSystems(0, conv.measures,
+                               contentW/2-scoreLabelWidth(conv),
+                               staffSegments(conv), conv);
   var pageRanges=[];
   for(var si=0;si<allSystems.length;si+=systemsPerPage){
     var chunk=allSystems.slice(si,si+systemsPerPage);
@@ -92,7 +97,7 @@ function downloadPdf(){
   function renderPage(page){
     var range=pageRanges[page];
     renderScoreInto(off,{width:contentW/2, startMeasure:range.start,
-                         count:range.count, systemH:SYSTEM_H/2, scale:2});
+                         count:range.count, systemH:perStaffH, scale:2});
     var svg=off.querySelector("svg");
     return svgToImage(svg).then(function(img){
       var canvas=document.createElement("canvas");

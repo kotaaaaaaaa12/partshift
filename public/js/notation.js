@@ -4,7 +4,7 @@
    楽譜描画（VexFlow）
    ============================================================ */
 var CLEF_NAME={treble:"ト音記号", bass:"ヘ音記号", alto:"ハ音記号"};
-var MAX_MEASURES_DRAWN=64;
+var MAX_MEASURES_DRAWN=512;  // 性能保護の上限（通常は全小節描画）
 var measureRects=[];
 
 function quantize(b){ return Math.round(b*4)/4; }
@@ -44,11 +44,11 @@ function decomposeDur(dur, startOffset, bpm, beatUnit){
 }
 
 /* 小節ごとの音符セグメント（小節をまたぐ音はタイで分割） */
-function measureSegments(conv){
+function measureSegments(conv, notes){
   var bpm=conv.beatsPerMeasure, segs=[];
   for(var m=0;m<conv.measures;m++) segs.push([]);
-  conv.notes.forEach(function(n,idx){
-    n._id=idx;
+  (notes||conv.notes).forEach(function(n,idx){
+    if(n._id===undefined) n._id=idx;
     var qs=quantize(n.startBeat);
     var qe=Math.max(qs+0.25, quantize(n.endBeat));
     var cur=qs, first=true;
@@ -67,12 +67,39 @@ function measureSegments(conv){
   return segs;
 }
 
-/* 小節の理想幅：音符の数＋段頭の音部記号・調号・拍子の分 */
-function measureIdealWidth(mi, segs, conv, isSystemStart){
-  var offs={}, notes=0;
-  segs[mi].forEach(function(sg){ offs[sg.offset]=1; notes++; });
-  var onsets=Math.max(1, Object.keys(offs).length);
-  var content=Math.max(110, Math.min(420, 30+onsets*30+Math.max(0,notes-onsets)*6));
+/* 段ごとのセグメント（staffSegs[段][小節]） */
+function staffSegments(conv){
+  conv.notes.forEach(function(n,idx){ n._id=idx; });
+  var staves=conv.staves&&conv.staves.length?conv.staves
+    :[{label:null, clef:conv.dst.clef, notes:conv.notes}];
+  return staves.map(function(st){ return measureSegments(conv, st.notes); });
+}
+/* 段ラベル用に左へ確保する幅（ラベルなしなら0） */
+function scoreLabelWidth(conv){
+  var staves=conv.staves||[];
+  var maxW=0;
+  staves.forEach(function(st){
+    if(!st.label) return;
+    var w=0;
+    for(var i=0;i<st.label.length;i++)
+      w+=st.label.charCodeAt(i)>0x2000?11:6.5;
+    maxW=Math.max(maxW,w);
+  });
+  return maxW?Math.min(108, Math.ceil(maxW)+16):0;
+}
+
+/* 小節の理想幅：全段で最も音符が多い段に合わせる＋段頭の音部記号・調号・拍子の分
+   staffSegs は段ごとのセグメント配列（単段の segs も可） */
+function measureIdealWidth(mi, staffSegs, conv, isSystemStart){
+  if(!Array.isArray(staffSegs[0]&&staffSegs[0][0])) staffSegs=[staffSegs];
+  var content=110;
+  staffSegs.forEach(function(segs){
+    var offs={}, notes=0;
+    (segs[mi]||[]).forEach(function(sg){ offs[sg.offset]=1; notes++; });
+    var onsets=Math.max(1, Object.keys(offs).length);
+    content=Math.max(content,
+      Math.min(420, 30+onsets*30+Math.max(0,notes-onsets)*6));
+  });
   var header=0;
   if(isSystemStart){
     header=38; /* 音部記号 */
@@ -114,40 +141,33 @@ function renderScoreInto(container, opts){
     return {rects:[], height:60};
   }
   var bpm=conv.beatsPerMeasure, beatUnit=beatUnitOf(song.timeSig);
-  var segs=measureSegments(conv);
+  var staves=conv.staves&&conv.staves.length?conv.staves
+    :[{label:null, clef:conv.dst.clef, notes:conv.notes}];
+  var staffSegs=staffSegments(conv);
   var start=opts.startMeasure, count=opts.count;
   var scale=opts.scale||1;
-  var layout=layoutSystems(start, count, opts.width, segs, conv);
+  var labelW=scoreLabelWidth(conv);
+  var layoutW=Math.max(160, opts.width-labelW);
+  var layout=layoutSystems(start, count, layoutW, staffSegs, conv);
   var systems=layout.length;
-  var height=systems*opts.systemH+16;
+  var perStaffH=opts.systemH;               // 1段分の高さ
+  var sysH=perStaffH*staves.length;         // 1システム（全段）の高さ
+  var height=systems*sysH+16;
   var renderer=new VF.Renderer(container, VF.Renderer.Backends.SVG);
   renderer.resize(opts.width*scale, height*scale);
   var ctx=renderer.getContext();
   if(scale!==1 && ctx.scale) ctx.scale(scale,scale);
   var rects=[], ties=[], prevPieceById={};
   var kacc=keyAccidentals(conv.dstKey.fifths);
-  var restKey=conv.dst.clef==="bass"?"d/3":conv.dst.clef==="alto"?"c/4":"b/4";
+  var firstSystemStaves=[];
 
-  for(var s=0;s<systems;s++){
-    var sys=layout[s], sysFirst=sys[0].measure;
-    var staveY=8+s*opts.systemH;
-    for(var k=0;k<sys.length;k++){
-      var mi=sys[k].measure, x=sys[k].x, measureW=sys[k].w;
-      var stave=new VF.Stave(x, staveY, measureW);
-      if(mi===sysFirst){
-        stave.addClef(conv.dst.clef);
-        stave.addKeySignature(keySpec(conv.dstKey.fifths, conv.dstKey.minor));
-        if(mi===0) stave.addTimeSignature(song.timeSig.num+"/"+song.timeSig.den);
-      }
-      if(mi===conv.measures-1 && VF.Barline) stave.setEndBarType(VF.Barline.type.END);
-      stave.setContext(ctx).draw();
-      rects.push({measure:mi, x:x, y:stave.getTopLineTopY()-16,
-                  w:measureW, h:(stave.getBottomLineBottomY()-stave.getTopLineTopY())+34,
-                  systemStart:mi===sysFirst});
+  /* 1段・1小節分の音符と休符を描く */
+  function drawMeasureNotes(stave, clef, segsMi, staffIdx){
+    var restKey=clef==="bass"?"d/3":clef==="alto"?"c/4":"b/4";
 
       /* --- この小節の音符・休符 --- */
       var groups={}, order=[];
-      segs[mi].forEach(function(sg){
+      segsMi.forEach(function(sg){
         var k=String(sg.offset);
         if(!groups[k]){ groups[k]={offset:sg.offset, segs:[], end:0}; order.push(groups[k]); }
         groups[k].segs.push(sg);
@@ -159,11 +179,11 @@ function renderScoreInto(container, opts){
       function addRests(from,to){
         if(to-from<0.001) return;
         if(from<0.001 && Math.abs(to-bpm)<0.001){
-          var wr=new VF.StaveNote({clef:conv.dst.clef, keys:[restKey], duration:"wr"});
+          var wr=new VF.StaveNote({clef:clef, keys:[restKey], duration:"wr"});
           items.push(wr); return;
         }
         decomposeDur(to-from, from, bpm, beatUnit).forEach(function(p){
-          var r=new VF.StaveNote({clef:conv.dst.clef, keys:[restKey], duration:p.code+"r"});
+          var r=new VF.StaveNote({clef:clef, keys:[restKey], duration:p.code+"r"});
           if(p.dots && VF.Dot) VF.Dot.buildAndAttach([r],{all:true});
           items.push(r);
         });
@@ -183,7 +203,7 @@ function renderScoreInto(container, opts){
         var pieces=decomposeDur(dur, g.offset, bpm, beatUnit);
         var prevNote=null, prevSorted=null;
         pieces.forEach(function(p,pi){
-          var note=new VF.StaveNote({clef:conv.dst.clef, keys:keys,
+          var note=new VF.StaveNote({clef:clef, keys:keys,
                                      duration:p.code, auto_stem:true});
           if(p.dots && VF.Dot) VF.Dot.buildAndAttach([note],{all:true});
           sorted.forEach(function(sg,ki){
@@ -208,15 +228,15 @@ function renderScoreInto(container, opts){
               last_indexes:sorted.map(function(_,i){return i;})}));
           }else{
             sorted.forEach(function(sg,ki){
-              if(sg.tieFromPrev && prevPieceById[sg.note._id]){
-                var prev=prevPieceById[sg.note._id];
+              if(sg.tieFromPrev && prevPieceById[staffIdx+":"+sg.note._id]){
+                var prev=prevPieceById[staffIdx+":"+sg.note._id];
                 ties.push(new VF.StaveTie({first_note:prev.note, last_note:note,
                   first_indexes:[prev.index], last_indexes:[ki]}));
               }
             });
           }
           sorted.forEach(function(sg,ki){
-            prevPieceById[sg.note._id]={note:note, index:ki};
+            prevPieceById[staffIdx+":"+sg.note._id]={note:note, index:ki};
           });
           items.push(note);
           if(p.code==="8"||p.code==="16") beamables.push(note);
@@ -239,6 +259,50 @@ function renderScoreInto(container, opts){
       }catch(e){ beams=[]; }
       voice.draw(ctx, stave);
       beams.forEach(function(b){ b.setContext(ctx).draw(); });
+  }
+
+  for(var s=0;s<systems;s++){
+    var sys=layout[s], sysFirst=sys[0].measure;
+    var sysFirstStaves=[];
+    for(var k=0;k<sys.length;k++){
+      var mi=sys[k].measure, x=labelW+sys[k].x, measureW=sys[k].w;
+      var topStave=null, bottomStave=null;
+      for(var staffIdx=0;staffIdx<staves.length;staffIdx++){
+        var staveY=8+s*sysH+staffIdx*perStaffH;
+        var stave=new VF.Stave(x, staveY, measureW);
+        if(mi===sysFirst){
+          stave.addClef(staves[staffIdx].clef);
+          stave.addKeySignature(keySpec(conv.dstKey.fifths, conv.dstKey.minor));
+          if(mi===0) stave.addTimeSignature(song.timeSig.num+"/"+song.timeSig.den);
+        }
+        if(mi===conv.measures-1 && VF.Barline) stave.setEndBarType(VF.Barline.type.END);
+        stave.setContext(ctx).draw();
+        if(k===0) sysFirstStaves.push(stave);
+        if(!topStave) topStave=stave;
+        bottomStave=stave;
+        drawMeasureNotes(stave, staves[staffIdx].clef,
+                         staffSegs[staffIdx][mi]||[], staffIdx);
+      }
+      /* クリック／ハイライトは全段ぶんの高さ */
+      rects.push({measure:mi, x:x, y:topStave.getTopLineTopY()-16,
+                  w:measureW,
+                  h:(bottomStave.getBottomLineBottomY()-topStave.getTopLineTopY())+34,
+                  systemStart:mi===sysFirst});
+    }
+    if(s===0) firstSystemStaves=sysFirstStaves;
+    /* 段を繋ぐ左の線（大譜表は波括弧も） */
+    if(staves.length>1 && VF.StaveConnector){
+      try{
+        var top=sysFirstStaves[0], bottom=sysFirstStaves[sysFirstStaves.length-1];
+        new VF.StaveConnector(top,bottom)
+          .setType(VF.StaveConnector.type.SINGLE_LEFT)
+          .setContext(ctx).draw();
+        if(conv.grand){
+          new VF.StaveConnector(top,bottom)
+            .setType(VF.StaveConnector.type.BRACE)
+            .setContext(ctx).draw();
+        }
+      }catch(e){}
     }
   }
   ties.forEach(function(t){ try{ t.setContext(ctx).draw(); }catch(e){} });
@@ -258,27 +322,79 @@ function renderScoreInto(container, opts){
       t.textContent=String(r.measure+1);
       svg.appendChild(t);
     });
+    /* 段ラベル（最初のシステムの左） */
+    if(labelW>0){
+      staves.forEach(function(st,staffIdx){
+        if(!st.label || !firstSystemStaves[staffIdx]) return;
+        var label=st.label;
+        function estW(str){
+          var w=0;
+          for(var i=0;i<str.length;i++) w+=str.charCodeAt(i)>0x2000?11:6.5;
+          return w;
+        }
+        while(label.length>2 && estW(label)>labelW-18)
+          label=label.slice(0,-2)+"…";
+        var lt=document.createElementNS(NS,"text");
+        lt.setAttribute("x",(labelW-14)*scale);
+        lt.setAttribute("y",(firstSystemStaves[staffIdx].getTopLineTopY()+30)*scale);
+        lt.setAttribute("font-size",String(11*scale));
+        lt.setAttribute("fill","#404040");
+        lt.setAttribute("font-family","sans-serif");
+        lt.setAttribute("text-anchor","end");
+        lt.textContent=label;
+        svg.appendChild(lt);
+      });
+    }
   }
   return {rects:rects, height:height, systems:systems};
 }
 
+/* 譜面ヘッダー（曲名／変換先と調）。PDFは独自ヘッダーを持つため重複しない */
+function scoreTitleText(song){
+  return (song&&song.name?song.name:"").replace(/\.(mid|midi)$/i,"");
+}
+function scoreSubtitleText(conv){
+  var k=keyName(conv.dstKey.fifths, conv.dstKey.minor);
+  return shortInstName(conv.dst)+" ・ "+k.jp
+    +(conv.dstKey.fifths
+      ? "（"+(conv.dstKey.fifths>0?"♯"+conv.dstKey.fifths:"♭"+(-conv.dstKey.fifths))+"）"
+      : "");
+}
+function updateScoreHead(){
+  var conv=state.converted;
+  if(!conv) return;
+  var t=$("scoreTitle"), sub=$("scoreSub");
+  if(t) t.textContent=scoreTitleText(state.song);
+  if(sub) sub.textContent=scoreSubtitleText(conv);
+}
+/* ズーム時の小節クリック領域（SVGの実寸に合わせる） */
+function zoomRect(r, zoom){
+  return {x:r.x*zoom, y:r.y*zoom, w:r.w*zoom, h:r.h*zoom};
+}
+
 function renderScore(){
   var conv=state.converted, paper=$("paper"), score=$("score");
-  var width=Math.max(280, paper.clientWidth-12);
+  var viewport=$("scoreViewport");
+  var width=Math.max(280, (viewport?viewport.clientWidth:paper.clientWidth-12));
   var drawn=Math.min(conv.measures, MAX_MEASURES_DRAWN);
+  var staffCount=conv.staves?conv.staves.length:1;
+  var zoom=state.zoom||1;
+  updateScoreHead();
   var res=renderScoreInto(score,{width:width, startMeasure:0, count:drawn,
-                                 systemH:134});
+                                 systemH:staffCount>1?128:150, scale:zoom});
   measureRects=res.rects;
-  score.style.height=res.height+"px";
+  score.style.width=(width*zoom)+"px";
+  score.style.height=(res.height*zoom)+"px";
   /* 小節クリック領域 */
   res.rects.forEach(function(r){
+    var z=zoomRect(r, zoom);
     var b=document.createElement("button");
     b.type="button"; b.className="measure-hit";
     b.setAttribute("data-measure",r.measure);
     b.setAttribute("aria-label",(r.measure+1)+"小節目を再生");
     b.title=(r.measure+1)+"小節目を再生";
-    b.style.left=r.x+"px"; b.style.top=r.y+"px";
-    b.style.width=r.w+"px"; b.style.height=r.h+"px";
+    b.style.left=z.x+"px"; b.style.top=z.y+"px";
+    b.style.width=z.w+"px"; b.style.height=z.h+"px";
     score.appendChild(b);
   });
   var old=paper.querySelector(".more"); if(old) old.remove();

@@ -6,7 +6,7 @@
    low / high   : 楽譜上の音域（MIDIノート番号、60=中央のド）
    gm           : GMプログラム番号(0始まり)                     */
 var INSTRUMENTS = [
-  {id:"piano",      name:"ピアノ",                 en:"Piano",           group:"鍵盤・弦", semi:0,   steps:0,  clef:"treble", low:21, high:108, gm:0,  family:"piano"},
+  {id:"piano",      name:"ピアノ",                 en:"Piano",           group:"鍵盤・弦", semi:0,   steps:0,  clef:"treble", low:21, high:108, gm:0,  family:"piano", grand:true},
   {id:"violin",     name:"ヴァイオリン",           en:"Violin",          group:"鍵盤・弦", semi:0,   steps:0,  clef:"treble", low:55, high:100, gm:40, family:"strings"},
   {id:"viola",      name:"ヴィオラ",               en:"Viola",           group:"鍵盤・弦", semi:0,   steps:0,  clef:"alto",   low:48, high:88,  gm:41, family:"strings"},
   {id:"cello",      name:"チェロ",                 en:"Cello",           group:"鍵盤・弦", semi:0,   steps:0,  clef:"bass",   low:36, high:84,  gm:42, family:"strings"},

@@ -104,7 +104,25 @@
     </button>
   </div>
 
-  <div class="paper" id="paper"><div class="score" id="score"></div></div>
+  <div class="paper" id="paper">
+    <div class="score-tools">
+      <button class="btn icon" id="zoomOut" type="button" aria-label="縮小" title="縮小">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6M8.5 11h5"/></svg>
+      </button>
+      <span class="zoom-val" id="zoomVal">100%</span>
+      <button class="btn icon" id="zoomIn" type="button" aria-label="拡大" title="拡大">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6M11 8.5v5M8.5 11h5"/></svg>
+      </button>
+      <button class="btn icon" id="fullscreenBtn" type="button" aria-label="全画面" title="全画面">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+    <div class="score-head">
+      <h1 class="score-title" id="scoreTitle"></h1>
+      <p class="score-sub" id="scoreSub"></p>
+    </div>
+    <div class="score-viewport" id="scoreViewport"><div class="score" id="score"></div></div>
+  </div>
   <p class="hint">小節タップで再生<span id="hintRange"></span></p>
 </div>
 <div class="dropveil" id="dropVeil"><div>MIDIをドロップ</div></div>
