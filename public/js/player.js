@@ -27,6 +27,50 @@ window.addEventListener("pointerdown",function unlock(){
 document.addEventListener("visibilitychange",function(){
   if(!document.hidden && playState) resumeAudio();
 });
+
+/* ---------- SoundFont（FluidR3 GM）音色 ----------
+   楽器ごとに必要なファイルだけCDNから読み込む。失敗時はシンセ音にフォールバック */
+var sfPlayer=null, sfCache={}, sfLoading={};
+function loadScriptOnce(src){
+  if(sfLoading[src]) return sfLoading[src];
+  sfLoading[src]=new Promise(function(resolve,reject){
+    var el=document.createElement("script");
+    el.src=src; el.onload=resolve; el.onerror=reject;
+    document.head.appendChild(el);
+  });
+  return sfLoading[src];
+}
+function preloadPreset(gm){
+  var code=String(gm).padStart(3,"0")+"0";
+  loadScriptOnce("https://surikov.github.io/webaudiofont/npm/dist/WebAudioFontPlayer.js")
+    .then(function(){
+      return loadScriptOnce("https://surikov.github.io/webaudiofontdata/sound/"
+        +code+"_FluidR3_GM_sf2_file.js");
+    }).catch(function(){});
+}
+function loadPreset(gm){
+  if(sfCache[gm]) return Promise.resolve(sfCache[gm]);
+  var code=String(gm).padStart(3,"0")+"0";
+  var varName="_tone_"+code+"_FluidR3_GM_sf2_file";
+  return loadScriptOnce("https://surikov.github.io/webaudiofont/npm/dist/WebAudioFontPlayer.js")
+    .then(function(){
+      return loadScriptOnce("https://surikov.github.io/webaudiofontdata/sound/"
+        +code+"_FluidR3_GM_sf2_file.js");
+    })
+    .then(function(){
+      if(!sfPlayer) sfPlayer=new WebAudioFontPlayer();
+      var preset=window[varName];
+      if(!preset) throw new Error("preset not found");
+      sfPlayer.loader.decodeAfterLoading(audioCtx, varName);
+      return new Promise(function(resolve){
+        var done=false;
+        function finish(){ if(!done){ done=true; sfCache[gm]=preset; resolve(preset); } }
+        if(sfPlayer.loader.waitLoad) sfPlayer.loader.waitLoad(finish);
+        setTimeout(finish, 4000); /* 待ちすぎたらそのまま使う */
+      });
+    })
+    .catch(function(){ return null; });
+}
 function playVoice(dest, midi, time, durSec, velocity, family){
   var freq=440*Math.pow(2,(midi-69)/12);
   var vel=0.25+0.75*(velocity/127);
@@ -73,12 +117,15 @@ function playClick(dest,time,accent){
 function startPlayback(startMeasure, endMeasure){
   stopPlayback(true);
   var token=++playToken;
-  resumeAudio().then(function(){
+  var inst=state.timbre==="dst"?state.converted.dst:state.converted.src;
+  if(!sfCache[inst.gm]) $("nowPlaying").textContent="音色読み込み中…";
+  Promise.all([resumeAudio(), loadPreset(inst.gm)]).then(function(res){
     if(token!==playToken) return; /* 連打時は最後の再生だけ有効 */
-    beginPlayback(startMeasure, endMeasure);
+    $("nowPlaying").textContent="";
+    beginPlayback(startMeasure, endMeasure, res[1]);
   });
 }
-function beginPlayback(startMeasure, endMeasure){
+function beginPlayback(startMeasure, endMeasure, preset){
   var conv=state.converted;
   var bpmVal=Number($("tempo").value);
   var rangeStart=startMeasure*conv.beatsPerMeasure;
@@ -102,6 +149,7 @@ function beginPlayback(startMeasure, endMeasure){
     secPerBeat:60/bpmVal, loop:state.loop,
     nextClickBeat:Math.ceil(rangeStart-1e-6),
     family:(state.timbre==="dst"?conv.dst:conv.src).family,
+    preset:preset||null, envelopes:[],
     timer:null
   };
   $("stopBtn").disabled=false;
@@ -122,8 +170,19 @@ function schedulerTick(){
       if(t>horizon) break;
       if(t<audioCtx.currentTime-0.3){ ps.idx++; progressed=true; continue; }
       var dur=Math.min(n.endBeat,ps.rangeEnd)-n.startBeat;
-      playVoice(ps.master,n.concertMidi,Math.max(t,audioCtx.currentTime),
-        Math.max(dur*ps.secPerBeat,0.07),n.velocity,ps.family);
+      var durSec=Math.max(dur*ps.secPerBeat,0.07);
+      var when=Math.max(t,audioCtx.currentTime);
+      if(ps.preset && sfPlayer){
+        try{
+          var env=sfPlayer.queueWaveTable(audioCtx,ps.master,ps.preset,when,
+            n.concertMidi,durSec,0.25+0.75*(n.velocity/127));
+          if(env) ps.envelopes.push(env);
+        }catch(e){
+          playVoice(ps.master,n.concertMidi,when,durSec,n.velocity,ps.family);
+        }
+      }else{
+        playVoice(ps.master,n.concertMidi,when,durSec,n.velocity,ps.family);
+      }
       ps.idx++; progressed=true;
     }
     if(state.metronome){
@@ -160,6 +219,9 @@ function stopPlayback(silent){
   playToken++;
   if(playState){
     clearInterval(playState.timer);
+    (playState.envelopes||[]).forEach(function(env){
+      try{ if(env.cancel) env.cancel(); }catch(e){}
+    });
     try{ playState.master.disconnect(); }catch(e){}
     playState=null;
   }

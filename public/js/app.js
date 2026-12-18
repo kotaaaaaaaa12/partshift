@@ -145,6 +145,7 @@ function renderAll(){
   }
   $("hintRange").innerHTML=conv.outCount>0?' ・ <span class="red">赤</span>=音域外':"";
   renderStaffSel(conv);
+  preloadPreset(conv.dst.gm);
   renderScore();
 }
 
@@ -233,7 +234,13 @@ function init(){
     state.timbre=t;
     $("timbreDst").classList.toggle("on",t==="dst");
     $("timbreSrc").classList.toggle("on",t==="src");
-    if(playState) playState.family=(t==="dst"?state.converted.dst:state.converted.src).family;
+    if(playState){
+      var inst=t==="dst"?state.converted.dst:state.converted.src;
+      playState.family=inst.family;
+      loadPreset(inst.gm).then(function(preset){
+        if(playState) playState.preset=preset;
+      });
+    }
   }
   $("tempo").addEventListener("input",function(){
     $("bpmVal").textContent="BPM "+this.value;
